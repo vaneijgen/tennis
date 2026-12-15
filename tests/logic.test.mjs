@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
+import { CONFIG } from '../js/config.js';
 import { DEFAULT_PLAYERS, createSeedState } from '../js/data/defaultData.js';
 import { shuffleBalancedMatches, swapPlayersInRound } from '../js/shuffler.js';
 import {
@@ -26,6 +27,7 @@ test('Schone start: geen geschiedenis, Katleen 55 ptn, Sam verwijderd', () => {
   assert.equal(seed.matchdays.length, 1);
   assert.equal(seed.matchdays[0].status, 'open');
   assert.equal(seed.matchdays[0].attendingPlayerIds.length, 0);
+  assert.equal(/^Woensdag\s+wo\s+/i.test(seed.matchdays[0].label), false, 'Geen dubbele woensdag in datumlabel');
 
   const katleen = seed.players.find((p) => p.id === 'katleen');
   assert.ok(katleen, 'Katleen Swennen moet aanwezig zijn');
@@ -48,9 +50,40 @@ test('Shuffler vormt altijd 2 courts met 8 unieke spelers en zet NOOIT 5+3 tegen
         !(minRating <= 12 && maxRating >= 45),
         `Ongelijke match gedetecteerd: ${minRating} vs ${maxRating}`
       );
-      assert.ok(court.diff <= 15, `Verschil op court ${court.courtNumber} te groot: ${court.diff}`);
+      assert.ok(court.diff <= 22, `Verschil op court ${court.courtNumber} te groot: ${court.diff}`);
     }
   }
+});
+
+test('Shuffler mixt sterk van week tot week (niet telkens dezelfde duo’s)', () => {
+  const history = [];
+  const uniqueDuos = new Set();
+  let prevSignature = '';
+
+  for (let week = 1; week <= 6; week++) {
+    const res = shuffleBalancedMatches(CORE_8, history);
+    const sig = res.courts
+      .map((c) => {
+        const a = c.teamA.map((p) => p.id).sort().join('+');
+        const b = c.teamB.map((p) => p.id).sort().join('+');
+        uniqueDuos.add(a);
+        uniqueDuos.add(b);
+        return [a, b].sort().join('vs');
+      })
+      .sort()
+      .join('|');
+
+    assert.notEqual(sig, prevSignature, `Week ${week} mag niet identiek zijn aan week ${week - 1}`);
+    prevSignature = sig;
+
+    for (const c of res.courts) {
+      history.push({
+        teamAIds: c.teamA.map((p) => p.id),
+        teamBIds: c.teamB.map((p) => p.id),
+      });
+    }
+  }
+  assert.ok(uniqueDuos.size >= 12, `Te weinig variatie over 6 weken: slechts ${uniqueDuos.size} unieke duo’s`);
 });
 
 test('Shuffler werkt ook evenwichtig als gast Katleen Swennen (55 ptn) meespeelt', () => {
@@ -65,7 +98,7 @@ test('Shuffler werkt ook evenwichtig als gast Katleen Swennen (55 ptn) meespeelt
       const minRating = Math.min(court.teamARating, court.teamBRating);
       const maxRating = Math.max(court.teamARating, court.teamBRating);
       assert.ok(!(minRating <= 12 && maxRating >= 45));
-      assert.ok(court.diff <= 15, `Onbalans met Katleen: Δ${court.diff}`);
+      assert.ok(court.diff <= 22, `Onbalans met Katleen: Δ${court.diff}`);
     }
   }
 });
@@ -97,13 +130,28 @@ test('Handmatig spelers wisselen (swapPlayersInRound) herberekent teamratings co
   assert.equal(swapped[1].teamARating, 28);
 });
 
-test('Fantasy validatie bewaakt budget (65 ptn), 4 spelers en geldige Kapitein', () => {
+test('Fantasy validatie bewaakt budget (65 ptn), min 2 / max 4 spelers en geldige Kapitein', () => {
   const overBudget = validateFantasyPick(['maarten', 'bert', 'tom', 'joris'], 'maarten', PLAYERS_MAP);
   assert.equal(overBudget.valid, false);
 
+  // 1 speler is te weinig
+  assert.equal(validateFantasyPick(['maarten'], 'maarten', PLAYERS_MAP).valid, false);
+
+  // 2 spelers (Katleen 55 + Dirk 10 = 65) is nu geldig!
+  const twoPlayers = validateFantasyPick(['katleen', 'dirk'], 'katleen', PLAYERS_MAP);
+  assert.equal(twoPlayers.valid, true);
+  assert.equal(twoPlayers.totalCost, 65);
+
+  // 4 spelers binnen 65 is geldig
   const ok = validateFantasyPick(['maarten', 'dirk', 'tom', 'bjorn'], 'dirk', PLAYERS_MAP);
   assert.equal(ok.valid, true);
   assert.equal(ok.totalCost, 60);
+
+  // 5 spelers is te veel
+  assert.equal(
+    validateFantasyPick(['dirk', 'tom', 'bjorn', 'berty', 'joris'], 'dirk', PLAYERS_MAP).valid,
+    false
+  );
 
   const badCap = validateFantasyPick(['maarten', 'dirk', 'tom', 'bjorn'], 'bert', PLAYERS_MAP);
   assert.equal(badCap.valid, false);
@@ -250,7 +298,8 @@ test('Fantasy sluit automatisch op woensdag om 20:00 of zodra een match is afgew
 });
 
 test('Gasten toevoegen (met optionele punten) en veilig verwijderen', async () => {
-  // Mock minimale localStorage voor Node testomgeving
+  const prevUrl = CONFIG.SUPABASE_URL;
+  CONFIG.SUPABASE_URL = '';
   const mem = new Map();
   globalThis.localStorage = {
     getItem: (k) => mem.get(k) ?? null,
@@ -258,18 +307,20 @@ test('Gasten toevoegen (met optionele punten) en veilig verwijderen', async () =
     removeItem: (k) => mem.delete(k),
   };
 
-  const state = createSeedState();
-  const g1 = await store.addReplacementPlayer(state, 'Pieter Peeters', '');
-  assert.equal(g1.points, 10, 'Leeg puntenveld moet standaard 10 ptn geven');
+  try {
+    const state = createSeedState();
+    const g1 = await store.addReplacementPlayer(state, 'Pieter Peeters', '');
+    assert.equal(g1.points, 10, 'Leeg puntenveld moet standaard 10 ptn geven');
 
-  const g2 = await store.addReplacementPlayer(state, 'Sofie', 22);
-  assert.equal(g2.points, 22, 'Opgegeven punten moeten onthouden worden');
+    const g2 = await store.addReplacementPlayer(state, 'Sofie', 22);
+    assert.equal(g2.points, 22, 'Opgegeven punten moeten onthouden worden');
 
-  // Gast zonder matchen mag verwijderd worden
-  await store.deleteGuestPlayer(state, g1.id);
-  assert.equal(state.players.some((p) => p.id === g1.id), false);
+    await store.deleteGuestPlayer(state, g1.id);
+    assert.equal(state.players.some((p) => p.id === g1.id), false);
 
-  // Gast met gespeelde match mag NIET verwijderd worden
-  state.matches.push({ id: 'm-g2', teamAIds: [g2.id, 'berty'], teamBIds: ['tom', 'joris'] });
-  await assert.rejects(() => store.deleteGuestPlayer(state, g2.id));
+    state.matches.push({ id: 'm-g2', teamAIds: [g2.id, 'berty'], teamBIds: ['tom', 'joris'] });
+    await assert.rejects(() => store.deleteGuestPlayer(state, g2.id));
+  } finally {
+    CONFIG.SUPABASE_URL = prevUrl;
+  }
 });

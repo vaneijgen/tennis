@@ -43,10 +43,13 @@ export function getFantasyDeadlineLabel(matchday, now = new Date(), matches = []
 
 export function validateFantasyPick(pickedPlayerIds, captainId, playersById) {
   const uniqueIds = [...new Set(pickedPlayerIds || [])];
-  if (uniqueIds.length !== CONFIG.FANTASY_SQUAD_SIZE) {
+  const minSize = CONFIG.FANTASY_MIN_SQUAD_SIZE ?? 2;
+  const maxSize = CONFIG.FANTASY_MAX_SQUAD_SIZE ?? CONFIG.FANTASY_SQUAD_SIZE ?? 4;
+
+  if (uniqueIds.length < minSize || uniqueIds.length > maxSize) {
     return {
       valid: false,
-      error: `Kies exact ${CONFIG.FANTASY_SQUAD_SIZE} spelers voor je ploeg.`,
+      error: `Kies tussen ${minSize} en ${maxSize} spelers voor je ploeg.`,
       totalCost: 0,
     };
   }

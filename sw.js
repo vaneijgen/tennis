@@ -1,10 +1,11 @@
-// Service Worker voor De Beekers (snelle PWA & offline fallback op de tennisclub)
-const CACHE_NAME = 'de-beekers-v4';
+// Service Worker voor TENNIS OP WOENSDAG (PWA cache + Web Push voor Android & iOS)
+const CACHE_NAME = 'de-beekers-v6';
 const CORE_ASSETS = [
   './',
   './index.html',
   './manifest.json',
   './assets/logo-beekers.png',
+  './assets/apple-touch-icon.png',
   './css/styles.css',
   './js/app.js',
   './js/config.js',
@@ -44,5 +45,41 @@ self.addEventListener('fetch', (event) => {
         return response;
       })
       .catch(() => caches.match(event.request))
+  );
+});
+
+// Web Push (Android + iOS 16.4+ PWA op beginscherm)
+self.addEventListener('push', (event) => {
+  let payload = {
+    title: 'TENNIS OP WOENSDAG',
+    body: 'Speel je woensdag mee? Zet je even op Aanwezig of Afwezig!',
+    url: './',
+  };
+  try {
+    if (event.data) payload = { ...payload, ...event.data.json() };
+  } catch {
+    if (event.data) payload.body = event.data.text();
+  }
+
+  event.waitUntil(
+    self.registration.showNotification(payload.title, {
+      body: payload.body,
+      icon: './assets/apple-touch-icon.png',
+      badge: './assets/apple-touch-icon.png',
+      data: { url: payload.url || './' },
+    })
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const targetUrl = event.notification.data?.url || './';
+  event.waitUntil(
+    clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
+      for (const client of windowClients) {
+        if ('focus' in client) return client.focus();
+      }
+      if (clients.openWindow) return clients.openWindow(targetUrl);
+    })
   );
 });

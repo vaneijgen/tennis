@@ -176,6 +176,7 @@ const mapAwardFromDb = (r) => ({
   matchdayId: r.matchday_id,
   awardKey: r.award_key,
   playerId: r.player_id,
+  awardedBy: r.awarded_by || null,
   note: r.note || '',
 });
 
@@ -445,7 +446,7 @@ export const store = {
 
   async addAward(state, award) {
     const safeNote = String(award.note || '').trim().slice(0, 140);
-    const cleanAward = { ...award, note: safeNote };
+    const cleanAward = { ...award, awardedBy: award.awardedBy || null, note: safeNote };
     const sb = await getSupabase();
     if (sb) {
       const { error } = await sb.from('matchday_awards').insert({
@@ -453,12 +454,31 @@ export const store = {
         matchday_id: cleanAward.matchdayId,
         award_key: cleanAward.awardKey,
         player_id: cleanAward.playerId,
+        awarded_by: cleanAward.awardedBy,
         note: cleanAward.note,
       });
       if (error) throw error;
     }
     state.awards.push(cleanAward);
     if (!sb) saveLocalState(state);
+  },
+
+  async savePushSubscription(playerId, subscription) {
+    const sb = await getSupabase();
+    if (!sb) return false;
+    const json = subscription.toJSON();
+    const { error } = await sb.from('push_subscriptions').upsert(
+      {
+        id: uid('ps'),
+        player_id: playerId,
+        endpoint: json.endpoint,
+        p256dh: json.keys?.p256dh || '',
+        auth: json.keys?.auth || '',
+      },
+      { onConflict: 'endpoint' }
+    );
+    if (error) throw error;
+    return true;
   },
 
   async deleteAward(state, awardId) {

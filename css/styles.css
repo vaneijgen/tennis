@@ -561,6 +561,35 @@ svg.icon {
   gap: 7px;
 }
 
+.attendance-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.attendance-grid .player-chip {
+  width: 100%;
+  justify-content: space-between;
+  padding: 8px 10px;
+  min-width: 0;
+}
+
+.attendance-grid .player-chip > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 400px) {
+  .attendance-grid {
+    gap: 6px;
+  }
+  .attendance-grid .player-chip {
+    padding: 7px 6px;
+    font-size: 12px;
+  }
+}
+
 .player-chip {
   display: inline-flex;
   align-items: center;

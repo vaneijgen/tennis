@@ -15,9 +15,14 @@ export const CONFIG = {
 
   // Fantasy instellingen
   FANTASY_BUDGET: 65,
+  FANTASY_MIN_SQUAD_SIZE: 2,
+  FANTASY_MAX_SQUAD_SIZE: 4,
   FANTASY_SQUAD_SIZE: 4,
   CAPTAIN_MULTIPLIER: 2,
   DEFAULT_GUEST_POINTS: 10,
+
+  // Web Push (maandagavond meldingen op Android & iOS PWA)
+  VAPID_PUBLIC_KEY: 'BFdyW26Wxg4-77DlILu4zSTbf343yZowI_lFLvhOx2o4ldLf7L9kfOZAUFgK9cc3TUxowi9HR6prakGPrx3MJe0',
 };
 
 export function isSupabaseConfigured() {

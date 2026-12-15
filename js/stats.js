@@ -201,7 +201,7 @@ export function computeFunnyHighlights(playerStatsList) {
   // Vloek van de Kapitein
   const curse = topBy((s) => s.captainCurseCount);
   highlights.push({
-    emoji: '😂',
+    emoji: '🏴‍☠️',
     title: 'Vloek van de Kapitein',
     subtitle: 'Gekozen als Kapitein (2x) maar verloor tóch',
     winner: curse ? curse.stat.player.name : 'Niemand vervloekt',

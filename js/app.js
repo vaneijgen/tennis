@@ -1,11 +1,14 @@
 // De Beekers — Minimalist Roland Garros Tennis & Fantasy App
 import { CONFIG } from './config.js';
 import {
+  DEFAULT_PLAYERS,
   FANTASY_RULES,
   FUNNY_AWARDS,
   formatDutchDate,
   getNextWednesdayISO,
 } from './data/defaultData.js';
+
+const DEFAULT_PLAYERS_BY_ID = new Map(DEFAULT_PLAYERS.map((p) => [p.id, p]));
 import {
   buildFantasyLeaderboard,
   calculateManagerMatchdayScore,
@@ -109,6 +112,46 @@ function escapeHtml(str) {
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;')
     .replaceAll("'", '&#39;');
+}
+
+function cleanMatchdayLabel(label) {
+  return String(label || '').replace(/^Woensdag\s+wo\s+/i, 'Woensdag ');
+}
+
+function addDaysISO(isoDate, days) {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  dt.setDate(dt.getDate() + days);
+  const yy = dt.getFullYear();
+  const mm = String(dt.getMonth() + 1).padStart(2, '0');
+  const dd = String(dt.getDate()).padStart(2, '0');
+  return `${yy}-${mm}-${dd}`;
+}
+
+async function ensureNextWednesdayOpen(afterDateISO) {
+  const nextDate = addDaysISO(afterDateISO, 7);
+  const exists = ui.state.matchdays.find((m) => m.date === nextDate);
+  if (exists) return exists;
+  const nextMd = {
+    id: uid('md'),
+    date: nextDate,
+    label: `Woensdag ${formatDutchDate(nextDate)}`,
+    status: 'open',
+    attendingPlayerIds: [],
+    rsvp: {},
+  };
+  await store.saveMatchday(ui.state, nextMd);
+  ui.state.matchdays.sort((a, b) => b.date.localeCompare(a.date));
+  return nextMd;
+}
+
+function urlBase64ToUint8Array(base64String) {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const raw = atob(base64);
+  const out = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+  return out;
 }
 
 function showToast(message, isError = false) {
@@ -307,6 +350,13 @@ async function reloadData(initial = false) {
         rsvp: {},
       };
       await store.saveMatchday(ui.state, firstMd);
+    } else {
+      // Als de nieuwste speeldag al afgerond is (of voorbij), open automatisch de volgende woensdag
+      const newest = ui.state.matchdays[0];
+      const todayISO = new Date().toISOString().slice(0, 10);
+      if (newest.status === 'completed' || newest.date < todayISO) {
+        await ensureNextWednesdayOpen(newest.date);
+      }
     }
 
     if (initial || !ui.selectedMatchdayId) {
@@ -626,7 +676,7 @@ function renderWoensdagTab() {
       <select class="matchday-select" id="select-matchday" aria-label="Kies speeldag">
         ${ui.state.matchdays.map((m) => `
           <option value="${m.id}" ${m.id === md?.id ? 'selected' : ''}>
-            ${escapeHtml(m.label)}
+            ${escapeHtml(cleanMatchdayLabel(m.label))}
           </option>
         `).join('')}
       </select>
@@ -638,7 +688,7 @@ function renderWoensdagTab() {
         <div>
           <div class="section-label">Jouw deelname</div>
           <div style="font-weight:700;font-size:15px;margin-top:2px;">
-            Speel je mee op ${escapeHtml(md.label.toLowerCase())}?
+            Speel je mee op ${escapeHtml(cleanMatchdayLabel(md.label).toLowerCase())}?
           </div>
           <div class="muted" style="font-size:12px;margin-top:2px;">
             Zodra 8 spelers aanwezig zijn, start de loting automatisch.
@@ -661,7 +711,7 @@ function renderWoensdagTab() {
           </span>
         </div>
 
-        <div class="attendance-list">
+        <div class="attendance-grid">
           ${corePlayers.map((p) => {
             const st = rsvpMap[p.id] || (md.attendingPlayerIds.includes(p.id) ? 'yes' : 'pending');
             return `
@@ -765,13 +815,27 @@ function renderWoensdagTab() {
             <div class="section-label">Na de match</div>
             <h2 class="card-title">Awards van de avond</h2>
           </div>
-          <button class="btn btn-outline btn-sm" id="btn-open-award-modal">+ Award</button>
+          ${(() => {
+            const isPresent = md.attendingPlayerIds.includes(user.id);
+            const myAward = dayAwards.find((a) => a.awardedBy === user.id);
+            if (!isPresent) {
+              return `<span class="tag tag-neutral">Enkel voor aanwezigen</span>`;
+            }
+            if (myAward) {
+              return `<span class="tag tag-green">Jouw stem gebruikt (1/1)</span>`;
+            }
+            return `<button class="btn btn-outline btn-sm" id="btn-open-award-modal">+ Kies 1 award</button>`;
+          })()}
         </div>
         ${dayAwards.length === 0 ? `
-          <p class="muted" style="margin:0;">Nog geen awards uitgereikt voor deze woensdag.</p>
+          <p class="muted" style="margin:0;">
+            Elke aanwezige speler mag 1 award uitreiken — kies dus wijs!
+          </p>
         ` : dayAwards.map((aw) => {
           const def = FUNNY_AWARDS.find((x) => x.key === aw.awardKey);
           const p = playersMap.get(aw.playerId);
+          const giver = aw.awardedBy ? playersMap.get(aw.awardedBy) : null;
+          const canDelete = user.isAdmin || aw.awardedBy === user.id;
           if (!def || !p) return '';
           return `
             <div class="award-item">
@@ -782,10 +846,11 @@ function renderWoensdagTab() {
                   <div class="muted" style="font-size:12px;">
                     ${aw.note ? `"${escapeHtml(aw.note)}" · ` : ''}
                     ${def.fantasyPoints >= 0 ? `+${def.fantasyPoints}` : def.fantasyPoints} pt
+                    ${giver ? ` · door ${escapeHtml(giver.shortName)}` : ''}
                   </div>
                 </div>
               </div>
-              <button class="btn-ghost" data-delete-award="${aw.id}" aria-label="Verwijderen">✕</button>
+              ${canDelete ? `<button class="btn-ghost" data-delete-award="${aw.id}" aria-label="Verwijderen">✕</button>` : ''}
             </div>
           `;
         }).join('')}
@@ -903,7 +968,7 @@ function renderFantasyTab() {
     <section class="card">
       <div class="card-header">
         <div>
-          <div class="section-label">${escapeHtml(md.label)}</div>
+          <div class="section-label">${escapeHtml(cleanMatchdayLabel(md.label))}</div>
           <h2 class="card-title">Jouw Fantasy Ploeg</h2>
         </div>
         <span class="tag ${closed ? 'tag-clay' : 'tag-green'}">
@@ -918,8 +983,8 @@ function renderFantasyTab() {
             <div class="budget-num">${totalCost} / ${CONFIG.FANTASY_BUDGET} ptn</div>
           </div>
           <div style="text-align:right;">
-            <div style="font-size:11px;opacity:.76;text-transform:uppercase;letter-spacing:.06em;">Spelers</div>
-            <div class="budget-num">${ui.draftPickedIds.length} / ${CONFIG.FANTASY_SQUAD_SIZE}</div>
+            <div style="font-size:11px;opacity:.76;text-transform:uppercase;letter-spacing:.06em;">Spelers (min 2, max ${CONFIG.FANTASY_MAX_SQUAD_SIZE})</div>
+            <div class="budget-num">${ui.draftPickedIds.length} / ${CONFIG.FANTASY_MAX_SQUAD_SIZE}</div>
           </div>
         </div>
         <div class="budget-bar-bg">
@@ -937,7 +1002,7 @@ function renderFantasyTab() {
           const picked = ui.draftPickedIds.includes(p.id);
           const isCap = ui.draftCaptainId === p.id;
           const attending = md.attendingPlayerIds.includes(p.id);
-          const tooExpensive = !picked && (p.points > remaining || ui.draftPickedIds.length >= CONFIG.FANTASY_SQUAD_SIZE);
+          const tooExpensive = !picked && (p.points > remaining || ui.draftPickedIds.length >= CONFIG.FANTASY_MAX_SQUAD_SIZE);
           const livePts = playerScores.get(p.id)?.total;
           const form = scout.metricsById.get(p.id);
 
@@ -1279,10 +1344,16 @@ function renderModal() {
   }
 
   if (type === 'award') {
+    const md = getSelectedMatchday();
+    const eligiblePlayers = md?.attendingPlayerIds?.length
+      ? ui.state.players.filter((p) => md.attendingPlayerIds.includes(p.id))
+      : ui.state.players;
+
     return `
       <div class="modal-backdrop" id="modal-backdrop">
         <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title-award">
-          <h2 class="card-title" id="modal-title-award" style="margin-bottom:12px;">Award uitreiken</h2>
+          <h2 class="card-title" id="modal-title-award" style="margin-bottom:4px;">Award uitreiken</h2>
+          <p class="muted" style="margin:0 0 12px;font-size:12px;">Je mag 1 award per woensdag kiezen — kies dus wijs!</p>
           <div class="form-field">
             <label for="award-key-select">Award</label>
             <select id="award-key-select">
@@ -1292,14 +1363,14 @@ function renderModal() {
             </select>
           </div>
           <div class="form-field">
-            <label for="award-player-select">Speler</label>
+            <label for="award-player-select">Speler (aanwezig)</label>
             <select id="award-player-select">
-              ${ui.state.players.map((p) => `<option value="${p.id}">${escapeHtml(p.name)}</option>`).join('')}
+              ${eligiblePlayers.map((p) => `<option value="${p.id}">${escapeHtml(p.name)}</option>`).join('')}
             </select>
           </div>
           <div class="form-field">
             <label for="award-note-input">Toelichting (optioneel)</label>
-            <input type="text" id="award-note-input" maxlength="140" placeholder="bv. 3 ballen op het dak" />
+            <input type="text" id="award-note-input" maxlength="140" placeholder="bv. 3 ballen over het hek" />
           </div>
           <div style="display:flex;gap:8px;">
             <button class="btn btn-outline" style="flex:1;" id="btn-close-modal">Annuleer</button>
@@ -1392,18 +1463,34 @@ function renderModal() {
           ${user.isAdmin ? `
             <div style="border-top:1px solid var(--rg-line);padding-top:14px;margin-bottom:14px;">
               <div class="section-label" style="margin-bottom:8px;">Spelerpunten & pincode</div>
-              <div style="display:flex;flex-direction:column;gap:8px;max-height:200px;overflow-y:auto;">
-                ${ui.state.players.map((p) => `
-                  <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:13px;">
-                    <span style="font-weight:600;flex:1;">${escapeHtml(p.name)}${p.isReplacement ? ' <span class="muted" style="font-size:11px;">(gast)</span>' : ''}</span>
-                    <input type="number" value="${p.points}" min="1" max="100" data-edit-pts="${p.id}" aria-label="Punten van ${escapeHtml(p.name)}" style="width:54px;padding:5px;border-radius:6px;border:1px solid var(--rg-line);text-align:center;" />
-                    <button class="btn btn-outline btn-sm" data-reset-pin="${p.id}">Reset PIN</button>
-                    ${p.isReplacement ? `<button class="btn-ghost" data-delete-guest="${p.id}" aria-label="Verwijder gast ${escapeHtml(p.name)}" title="Verwijder gast">✕</button>` : ''}
-                  </div>
-                `).join('')}
+              <div style="display:flex;flex-direction:column;gap:8px;max-height:220px;overflow-y:auto;">
+                ${ui.state.players.map((p) => {
+                  const tsId = p.tennisstatsId || DEFAULT_PLAYERS_BY_ID.get(p.id)?.tennisstatsId;
+                  return `
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:13px;">
+                      <span style="font-weight:600;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+                        ${escapeHtml(p.name)}${p.isReplacement ? ' <span class="muted" style="font-size:11px;">(gast)</span>' : ''}
+                      </span>
+                      ${tsId ? `<a href="https://tennisstats.be/speler/${tsId}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm" title="Bekijk enkel-klassement op tennisstats.be">Enkel ↗</a>` : ''}
+                      <input type="number" value="${p.points}" min="1" max="100" data-edit-pts="${p.id}" aria-label="Punten van ${escapeHtml(p.name)}" style="width:54px;padding:5px;border-radius:6px;border:1px solid var(--rg-line);text-align:center;" />
+                      <button class="btn btn-outline btn-sm" data-reset-pin="${p.id}">Reset PIN</button>
+                      ${p.isReplacement ? `<button class="btn-ghost" data-delete-guest="${p.id}" aria-label="Verwijder gast ${escapeHtml(p.name)}" title="Verwijder gast">✕</button>` : ''}
+                    </div>
+                  `;
+                }).join('')}
               </div>
             </div>
           ` : ''}
+
+          <div style="border-top:1px solid var(--rg-line);padding-top:12px;margin-bottom:12px;">
+            <div class="section-label" style="margin-bottom:6px;">Meldingen (maandagavond)</div>
+            <p class="muted" style="font-size:12px;margin:0 0 8px;">
+              Ontvang maandagavond een melding om je aanwezigheid voor woensdag te bevestigen (op iPhone: zet de app eerst op je beginscherm).
+            </p>
+            <button class="btn btn-outline btn-sm" id="btn-enable-push">
+              Maandag-melding aanzetten
+            </button>
+          </div>
 
           <div style="border-top:1px solid var(--rg-line);padding-top:12px;display:flex;flex-direction:column;gap:8px;">
             <div class="muted" style="font-size:12px;">
@@ -1706,7 +1793,7 @@ function bindAppEvents() {
           ui.draftCaptainId = ui.draftPickedIds[0] || null;
         }
       } else {
-        if (ui.draftPickedIds.length >= CONFIG.FANTASY_SQUAD_SIZE) return;
+        if (ui.draftPickedIds.length >= CONFIG.FANTASY_MAX_SQUAD_SIZE) return;
         ui.draftPickedIds = [...ui.draftPickedIds, pid];
         if (!ui.draftCaptainId) ui.draftCaptainId = pid;
       }
@@ -1791,7 +1878,20 @@ function bindAppEvents() {
       const { matchId, scoreA, scoreB } = ui.modal.payload;
       await store.saveMatchScore(ui.state, matchId, scoreA, scoreB);
       ui.modal = null;
-      showToast(`Score opgeslagen (${scoreA} – ${scoreB}).`);
+
+      // Controleer of alle wedstrijden van deze woensdag een uitslag hebben -> open volgende woensdag!
+      const md = getSelectedMatchday();
+      const dayMatches = md ? ui.state.matches.filter((m) => m.matchdayId === md.id) : [];
+      if (md && dayMatches.length >= 2 && dayMatches.every((m) => m.completed)) {
+        if (md.status !== 'completed') {
+          md.status = 'completed';
+          await store.saveMatchday(ui.state, md);
+        }
+        await ensureNextWednesdayOpen(md.date);
+        showToast(`Score opgeslagen (${scoreA} – ${scoreB}). Volgende woensdag staat open!`);
+      } else {
+        showToast(`Score opgeslagen (${scoreA} – ${scoreB}).`);
+      }
       render();
     })
   );
@@ -1799,6 +1899,18 @@ function bindAppEvents() {
   document.getElementById('btn-confirm-award')?.addEventListener('click', () =>
     withAction(async () => {
       const md = getSelectedMatchday();
+      const user = getCurrentUser();
+      if (!md.attendingPlayerIds.includes(user.id)) {
+        showToast('Alleen aanwezige spelers mogen een award uitreiken.', true);
+        return;
+      }
+      const alreadyVoted = ui.state.awards.some(
+        (a) => a.matchdayId === md.id && a.awardedBy === user.id
+      );
+      if (alreadyVoted) {
+        showToast('Je hebt al 1 award uitgereikt voor deze woensdag.', true);
+        return;
+      }
       const awardKey = document.getElementById('award-key-select').value;
       const playerId = document.getElementById('award-player-select').value;
       const note = document.getElementById('award-note-input').value.trim();
@@ -1807,11 +1919,37 @@ function bindAppEvents() {
         matchdayId: md.id,
         awardKey,
         playerId,
+        awardedBy: user.id,
         note,
       });
       ui.modal = null;
       showToast('Award uitgereikt.');
       render();
+    })
+  );
+
+  document.getElementById('btn-enable-push')?.addEventListener('click', () =>
+    withAction(async () => {
+      if (!('Notification' in window) || !('serviceWorker' in navigator) || !('PushManager' in window)) {
+        showToast('Meldingen worden op deze browser niet ondersteund. Op iPhone: zet de app eerst op je beginscherm.', true);
+        return;
+      }
+      if (!CONFIG.VAPID_PUBLIC_KEY) {
+        showToast('Push-sleutel (VAPID_PUBLIC_KEY) is nog niet ingesteld in config.js.', true);
+        return;
+      }
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') {
+        showToast('Meldingen zijn geweigerd in je browserinstellingen.', true);
+        return;
+      }
+      const reg = await navigator.serviceWorker.ready;
+      const sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(CONFIG.VAPID_PUBLIC_KEY),
+      });
+      await store.savePushSubscription(getCurrentUser().id, sub);
+      showToast('Maandagavond melding staat aan!');
     })
   );
 
