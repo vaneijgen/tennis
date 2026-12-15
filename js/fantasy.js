@@ -25,20 +25,35 @@ export function getFantasyDeadlineLabel(matchday, now = new Date(), matches = []
   const deadline = new Date(y, m - 1, d, 20, 0, 0, 0);
   const closed = isFantasyClosed(matchday, now, matches);
   const dateStr = deadline.toLocaleDateString('nl-BE', {
-    weekday: 'short',
     day: 'numeric',
     month: 'short',
   });
   if (closed) {
-    return `Gesloten (${dateStr} om 20:00)`;
+    return `Gesloten (wo ${dateStr} om 20:00)`;
   }
-  const diffMs = deadline.getTime() - now.getTime();
+
+  const diffMs = Math.max(0, deadline.getTime() - now.getTime());
   const diffHours = Math.floor(diffMs / 3600000);
   const diffMins = Math.floor((diffMs % 3600000) / 60000);
-  if (diffHours < 24 && diffHours >= 0) {
+
+  const isSameDay =
+    now.getFullYear() === deadline.getFullYear() &&
+    now.getMonth() === deadline.getMonth() &&
+    now.getDate() === deadline.getDate();
+
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  const isTomorrow =
+    tomorrow.getFullYear() === deadline.getFullYear() &&
+    tomorrow.getMonth() === deadline.getMonth() &&
+    tomorrow.getDate() === deadline.getDate();
+
+  if (isSameDay) {
     return `Sluit vandaag om 20:00 (nog ${diffHours}u ${diffMins}m)`;
   }
-  return `Sluit ${dateStr} om 20:00`;
+  if (isTomorrow) {
+    return `Sluit morgen om 20:00 (nog ${diffHours}u ${diffMins}m)`;
+  }
+  return `Sluit wo ${dateStr} om 20:00`;
 }
 
 export function validateFantasyPick(pickedPlayerIds, captainId, playersById) {

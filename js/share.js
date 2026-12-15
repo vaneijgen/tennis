@@ -2,11 +2,15 @@
 import { FUNNY_AWARDS } from './data/defaultData.js';
 import { getBalanceBadge } from './shuffler.js';
 
+function cleanLabel(label) {
+  return String(label || '').replace(/^Woensdag\s+wo\s+/i, 'Woensdag ');
+}
+
 export function formatDrawForWhatsApp(matchday, dayMatches, playersMap) {
   if (!matchday || !dayMatches?.length) return '';
   const rounds = [...new Set(dayMatches.map((m) => m.roundNumber))].sort((a, b) => a - b);
 
-  const lines = [`🎾 *TENNIS OP WOENSDAG — ${matchday.label}*`, ''];
+  const lines = [`🎾 *TENNIS OP WOENSDAG — ${cleanLabel(matchday.label)}*`, ''];
 
   for (const r of rounds) {
     lines.push(`🏟️ *Ronde ${r}*`);
@@ -32,7 +36,7 @@ export function formatDrawForWhatsApp(matchday, dayMatches, playersMap) {
 }
 
 export function formatRecapForWhatsApp(matchday, dayMatches, dayAwards, fantasyBoard, playersMap) {
-  const lines = [`🏆 *Uitslagen & Stand — ${matchday.label}*`, ''];
+  const lines = [`🏆 *Uitslagen & Stand — ${cleanLabel(matchday.label)}*`, ''];
 
   for (const m of [...dayMatches].sort((a, b) => a.roundNumber - b.roundNumber || a.courtNumber - b.courtNumber)) {
     if (!m.completed) continue;

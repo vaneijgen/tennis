@@ -217,31 +217,33 @@ function syncFantasyDraft() {
 }
 
 // ============================================================
-// RSVP & Automatische Loting
+// RSVP & Automatische Loting (concurrency-safe met Supabase)
 // ============================================================
 async function setPlayerRsvp(md, playerId, status) {
   if (!md) return;
-  md.rsvp = md.rsvp || {};
+  // Haal eerst de laatste serverstatus op zodat gelijktijdige RSVP's elkaar nooit overschrijven
+  const latest = (await store.refreshMatchday(ui.state, md.id)) || md;
+  latest.rsvp = latest.rsvp || {};
 
   if (status === 'yes') {
-    if (!md.attendingPlayerIds.includes(playerId) && md.attendingPlayerIds.length >= 8) {
+    if (!latest.attendingPlayerIds.includes(playerId) && latest.attendingPlayerIds.length >= 8) {
       showToast('Er zijn al 8 spelers aanwezig. Zet eerst iemand afwezig om te wisselen.');
       return;
     }
-    md.rsvp[playerId] = 'yes';
-    if (!md.attendingPlayerIds.includes(playerId)) {
-      md.attendingPlayerIds = [...md.attendingPlayerIds, playerId];
+    latest.rsvp[playerId] = 'yes';
+    if (!latest.attendingPlayerIds.includes(playerId)) {
+      latest.attendingPlayerIds = [...latest.attendingPlayerIds, playerId];
     }
   } else if (status === 'no') {
-    md.rsvp[playerId] = 'no';
-    md.attendingPlayerIds = md.attendingPlayerIds.filter((id) => id !== playerId);
+    latest.rsvp[playerId] = 'no';
+    latest.attendingPlayerIds = latest.attendingPlayerIds.filter((id) => id !== playerId);
   } else {
-    delete md.rsvp[playerId];
-    md.attendingPlayerIds = md.attendingPlayerIds.filter((id) => id !== playerId);
+    delete latest.rsvp[playerId];
+    latest.attendingPlayerIds = latest.attendingPlayerIds.filter((id) => id !== playerId);
   }
 
-  await store.saveMatchday(ui.state, md);
-  await maybeAutoShuffle(md);
+  await store.saveMatchday(ui.state, latest);
+  await maybeAutoShuffle(latest);
 }
 
 /**
@@ -250,9 +252,7 @@ async function setPlayerRsvp(md, playerId, status) {
  */
 async function maybeAutoShuffle(md) {
   if (!md || md.attendingPlayerIds.length !== 8) return false;
-  const hasRound1 = ui.state.matches.some(
-    (m) => m.matchdayId === md.id && m.roundNumber === 1
-  );
+  const hasRound1 = await store.hasRoundMatches(ui.state, md.id, 1);
   if (hasRound1) return false;
 
   const playersMap = getPlayersMap();
@@ -322,17 +322,24 @@ async function init() {
 
   window.addEventListener('online', () => {
     ui.isOffline = false;
-    render();
+    reloadData(false, true);
   });
   window.addEventListener('offline', () => {
     ui.isOffline = true;
     render();
   });
 
+  // Stille achtergrond-sync wanneer een speler terugkeert naar de app op zijn gsm
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && ui.currentUserId && !ui.busy && !ui.modal) {
+      reloadData(false, true);
+    }
+  });
+
   await reloadData(true);
 }
 
-async function reloadData(initial = false) {
+async function reloadData(initial = false, silent = false) {
   try {
     ui.state = await store.loadAll();
     ui.state.matchdays.sort((a, b) => b.date.localeCompare(a.date));
@@ -360,8 +367,11 @@ async function reloadData(initial = false) {
     }
 
     if (initial || !ui.selectedMatchdayId) {
-      const openMd = ui.state.matchdays.find((m) => m.status === 'open');
-      ui.selectedMatchdayId = openMd ? openMd.id : ui.state.matchdays[0]?.id || null;
+      // Kies de eerstvolgende open speeldag (dichtstbijzijnde woensdag), anders de nieuwste
+      const openMds = ui.state.matchdays
+        .filter((m) => m.status === 'open')
+        .sort((a, b) => a.date.localeCompare(b.date));
+      ui.selectedMatchdayId = openMds[0]?.id || ui.state.matchdays[0]?.id || null;
     }
 
     if (initial) {
@@ -372,7 +382,7 @@ async function reloadData(initial = false) {
       }
     }
     render();
-    if (!initial) showToast('Gegevens bijgewerkt.');
+    if (!initial && !silent) showToast('Gegevens bijgewerkt.');
   } catch (err) {
     console.error(err);
     if (initial) {
@@ -948,7 +958,12 @@ function renderFantasyTab() {
   const pct = Math.min(100, Math.round((totalCost / CONFIG.FANTASY_BUDGET) * 100));
   const validation = validateFantasyPick(ui.draftPickedIds, ui.draftCaptainId, playersMap);
 
+  const user = getCurrentUser();
+  const hasSavedMyPick = ui.state.fantasyPicks.some(
+    (fp) => fp.matchdayId === md.id && fp.managerId === user?.id
+  );
   const dayPicks = ui.state.fantasyPicks.filter((fp) => fp.matchdayId === md.id);
+  const hasSubmittedScores = ui.state.matches.some((m) => m.matchdayId === md.id && m.completed);
   const playerScores = calculateMatchdayPlayerScores(md.id, ui.state.matches, ui.state.awards);
   const scout = computeFantasyScout(
     ui.state.players,
@@ -969,7 +984,10 @@ function renderFantasyTab() {
       <div class="card-header">
         <div>
           <div class="section-label">${escapeHtml(cleanMatchdayLabel(md.label))}</div>
-          <h2 class="card-title">Jouw Fantasy Ploeg</h2>
+          <h2 class="card-title">
+            Jouw Fantasy Ploeg
+            ${hasSavedMyPick ? `<span class="tag tag-green" style="margin-left:6px;vertical-align:middle;">Opgeslagen ✓</span>` : ''}
+          </h2>
         </div>
         <span class="tag ${closed ? 'tag-clay' : 'tag-green'}">
           ${escapeHtml(deadlineText)}
@@ -1059,10 +1077,10 @@ function renderFantasyTab() {
       </div>
       ${dayPicks.length === 0 ? `
         <p class="muted" style="margin:0;">Nog geen ploegen ingediend voor deze woensdag.</p>
-      ` : !closed ? `
+      ` : !hasSubmittedScores ? `
         <p class="muted" style="margin:0;">
           Ingediend door: <strong>${dayPicks.map((fp) => escapeHtml(playersMap.get(fp.managerId)?.shortName || '')).join(', ')}</strong>.
-          Keuzes worden zichtbaar op woensdag om 20:00.
+          Alle ingediende ploegen worden zichtbaar zodra de uitslagen zijn ingevuld.
         </p>
       ` : `
         <div style="display:flex;flex-direction:column;gap:8px;">

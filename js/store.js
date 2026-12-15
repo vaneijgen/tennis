@@ -365,6 +365,43 @@ export const store = {
     return matchday;
   },
 
+  /**
+   * Haalt de meest recente versie van één speeldag op uit Supabase
+   * om overschrijven bij gelijktijdige RSVP's te voorkomen.
+   */
+  async refreshMatchday(state, matchdayId) {
+    const sb = await getSupabase();
+    if (!sb) return state.matchdays.find((m) => m.id === matchdayId) || null;
+    const { data, error } = await sb
+      .from('matchdays')
+      .select('*')
+      .eq('id', matchdayId)
+      .maybeSingle();
+    if (error || !data) return state.matchdays.find((m) => m.id === matchdayId) || null;
+    const fresh = mapMatchdayFromDb(data);
+    const idx = state.matchdays.findIndex((m) => m.id === matchdayId);
+    if (idx >= 0) state.matchdays[idx] = fresh;
+    else state.matchdays.unshift(fresh);
+    return fresh;
+  },
+
+  async hasRoundMatches(state, matchdayId, roundNumber) {
+    const sb = await getSupabase();
+    if (!sb) {
+      return state.matches.some(
+        (m) => m.matchdayId === matchdayId && m.roundNumber === roundNumber
+      );
+    }
+    const { data, error } = await sb
+      .from('matches')
+      .select('id')
+      .eq('matchday_id', matchdayId)
+      .eq('round_number', roundNumber)
+      .limit(1);
+    if (error) return false;
+    return (data || []).length > 0;
+  },
+
   async replaceRoundMatches(state, matchdayId, roundNumber, newMatches) {
     const sb = await getSupabase();
     if (sb) {

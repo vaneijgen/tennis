@@ -9,6 +9,7 @@ import {
   calculateManagerMatchdayScore,
   calculateMatchdayPlayerScores,
   computeFantasyScout,
+  getFantasyDeadlineLabel,
   isFantasyClosed,
   validateFantasyPick,
 } from '../js/fantasy.js';
@@ -295,6 +296,11 @@ test('Fantasy sluit automatisch op woensdag om 20:00 of zodra een match is afgew
     ]),
     true
   );
+
+  // Dinsdag 23:23 -> moet "Sluit morgen om 20:00" zeggen (niet "vandaag"!)
+  assert.match(getFantasyDeadlineLabel(md, new Date(2026, 11, 15, 23, 23, 0), []), /Sluit morgen om 20:00/);
+  // Woensdag 15:00 -> "Sluit vandaag om 20:00"
+  assert.match(getFantasyDeadlineLabel(md, new Date(2026, 11, 16, 15, 0, 0), []), /Sluit vandaag om 20:00/);
 });
 
 test('Gasten toevoegen (met optionele punten) en veilig verwijderen', async () => {

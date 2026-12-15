@@ -1,5 +1,5 @@
 // Service Worker voor TENNIS OP WOENSDAG (PWA cache + Web Push voor Android & iOS)
-const CACHE_NAME = 'de-beekers-v6';
+const CACHE_NAME = 'de-beekers-v8';
 const CORE_ASSETS = [
   './',
   './index.html',
