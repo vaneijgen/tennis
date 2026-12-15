@@ -1,0 +1,65 @@
+// WhatsApp & Klembord deel-hulpfuncties (PM / PMM groei & gebruiksgemak)
+import { FUNNY_AWARDS } from './data/defaultData.js';
+import { getBalanceBadge } from './shuffler.js';
+
+export function formatDrawForWhatsApp(matchday, dayMatches, playersMap) {
+  if (!matchday || !dayMatches?.length) return '';
+  const rounds = [...new Set(dayMatches.map((m) => m.roundNumber))].sort((a, b) => a - b);
+
+  const lines = [`🎾 *TENNIS OP WOENSDAG — ${matchday.label}*`, ''];
+
+  for (const r of rounds) {
+    lines.push(`🏟️ *Ronde ${r}*`);
+    const rMatches = dayMatches
+      .filter((m) => m.roundNumber === r)
+      .sort((a, b) => a.courtNumber - b.courtNumber);
+
+    for (const m of rMatches) {
+      const a = (m.teamAIds || []).map((id) => playersMap.get(id)?.shortName || id).join(' & ');
+      const b = (m.teamBIds || []).map((id) => playersMap.get(id)?.shortName || id).join(' & ');
+      const diff = Math.abs((m.teamARating || 0) - (m.teamBRating || 0));
+      const bal = getBalanceBadge(diff);
+      const scoreText = m.completed ? ` → *${m.scoreA} - ${m.scoreB}*` : '';
+      lines.push(
+        `• Court ${m.courtNumber}: ${a} (${m.teamARating}) vs ${b} (${m.teamBRating})${scoreText} ${bal.emoji}`
+      );
+    }
+    lines.push('');
+  }
+
+  lines.push('🏆 Vergeet je Fantasy ploeg & Kapitein (2x) niet in te vullen!');
+  return lines.join('\n').trim();
+}
+
+export function formatRecapForWhatsApp(matchday, dayMatches, dayAwards, fantasyBoard, playersMap) {
+  const lines = [`🏆 *Uitslagen & Stand — ${matchday.label}*`, ''];
+
+  for (const m of [...dayMatches].sort((a, b) => a.roundNumber - b.roundNumber || a.courtNumber - b.courtNumber)) {
+    if (!m.completed) continue;
+    const a = (m.teamAIds || []).map((id) => playersMap.get(id)?.shortName || id).join(' & ');
+    const b = (m.teamBIds || []).map((id) => playersMap.get(id)?.shortName || id).join(' & ');
+    lines.push(`🎾 R${m.roundNumber} Court ${m.courtNumber}: ${a} *${m.scoreA}-${m.scoreB}* ${b}`);
+  }
+
+  if (dayAwards.length > 0) {
+    lines.push('', '🎭 *Awards van de avond:*');
+    for (const aw of dayAwards) {
+      const def = FUNNY_AWARDS.find((x) => x.key === aw.awardKey);
+      const p = playersMap.get(aw.playerId);
+      if (def && p) {
+        lines.push(`• ${def.emoji} ${def.title}: *${p.shortName}*${aw.note ? ` (${aw.note})` : ''}`);
+      }
+    }
+  }
+
+  const top3 = (fantasyBoard || []).slice(0, 3);
+  if (top3.length > 0) {
+    lines.push('', '📊 *Fantasy Top 3:*');
+    const medals = ['🥇', '🥈', '🥉'];
+    top3.forEach((row, i) => {
+      lines.push(`${medals[i]} ${row.player.shortName} — *${row.totalPoints} ptn*`);
+    });
+  }
+
+  return lines.join('\n').trim();
+}

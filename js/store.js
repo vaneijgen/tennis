@@ -1,0 +1,473 @@
+// Unified Data Store v2:
+// - Supabase modus: gebruikt veilige server-side bcrypt RPC's (verify_player_pin / set_player_pin)
+//   en leest spelers uit players_public zodat pin_hash nooit naar de browser lekt.
+// - Lokale Demo-modus: gebruikt PBKDF2 (100.000 iteraties + per-speler salt) via Web Crypto API.
+import { CONFIG, isSupabaseConfigured } from './config.js';
+import { createSeedState } from './data/defaultData.js';
+
+const LOCAL_STORAGE_KEY = 'tennis_woensdag_state_v2';
+const SESSION_KEY = 'tennis_woensdag_session_v2';
+
+let supabaseClient = null;
+
+/**
+ * Veilige PBKDF2 hash voor lokale/demo pincode-opslag (100k iteraties, per-speler salt).
+ */
+export async function hashPinLocal(playerId, pin) {
+  const enc = new TextEncoder();
+  const keyMaterial = await crypto.subtle.importKey(
+    'raw',
+    enc.encode(String(pin)),
+    { name: 'PBKDF2' },
+    false,
+    ['deriveBits']
+  );
+  const bits = await crypto.subtle.deriveBits(
+    {
+      name: 'PBKDF2',
+      salt: enc.encode(`gravel-woensdag-v2::${playerId}`),
+      iterations: 100000,
+      hash: 'SHA-256',
+    },
+    keyMaterial,
+    256
+  );
+  return [...new Uint8Array(bits)]
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+export function uid(prefix = 'id') {
+  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+async function getSupabase() {
+  if (!isSupabaseConfigured()) return null;
+  if (supabaseClient) return supabaseClient;
+
+  const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
+  supabaseClient = createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY);
+  return supabaseClient;
+}
+
+function loadLocalState() {
+  try {
+    const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      // Zorg dat hasPin altijd gesynchroniseerd is
+      parsed.players = (parsed.players || []).map((p) => ({
+        ...p,
+        hasPin: Boolean(p.hasPin || p.pinHash),
+      }));
+      parsed.matchdays = (parsed.matchdays || []).map((md) => ({
+        ...md,
+        rsvp: md.rsvp || Object.fromEntries((md.attendingPlayerIds || []).map((id) => [id, 'yes'])),
+      }));
+      return parsed;
+    }
+  } catch (e) {
+    console.warn('Kon lokale opslag niet lezen, laad standaarddata:', e);
+  }
+  const seed = createSeedState();
+  seed.players = seed.players.map((p) => ({ ...p, hasPin: false }));
+  saveLocalState(seed);
+  return seed;
+}
+
+function saveLocalState(state) {
+  try {
+    const { mode, lastSyncedAt, ...persistable } = state;
+    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(persistable));
+  } catch (e) {
+    console.warn('Kon niet opslaan in localStorage:', e);
+  }
+}
+
+export function getSavedSessionPlayerId() {
+  try {
+    return localStorage.getItem(SESSION_KEY) || null;
+  } catch {
+    return null;
+  }
+}
+
+export function setSavedSessionPlayerId(playerId) {
+  try {
+    if (playerId) localStorage.setItem(SESSION_KEY, playerId);
+    else localStorage.removeItem(SESSION_KEY);
+  } catch {
+    // negeer in private browsing zonder opslag
+  }
+}
+
+export function resetLocalDemoData() {
+  const seed = createSeedState();
+  seed.players = seed.players.map((p) => ({ ...p, hasPin: false }));
+  saveLocalState(seed);
+  return seed;
+}
+
+export function exportStateBackup(state) {
+  return JSON.stringify(
+    {
+      exportedAt: new Date().toISOString(),
+      app: CONFIG.APP_NAME,
+      players: state.players.map(({ pinHash, ...safe }) => safe),
+      matchdays: state.matchdays,
+      matches: state.matches,
+      fantasyPicks: state.fantasyPicks,
+      awards: state.awards,
+    },
+    null,
+    2
+  );
+}
+
+// ============================================================
+// Mappers
+// ============================================================
+const mapPlayerFromDb = (r) => ({
+  id: r.id,
+  name: r.name,
+  shortName: r.short_name,
+  points: r.points,
+  isReplacement: r.is_replacement,
+  isAdmin: r.is_admin,
+  hasPin: Boolean(r.has_pin ?? r.pin_hash),
+  pinHash: null,
+  avatarColor: r.avatar_color,
+});
+
+const mapMatchdayFromDb = (r) => ({
+  id: r.id,
+  date: r.date,
+  label: r.label,
+  status: r.status,
+  attendingPlayerIds: r.attending_player_ids || [],
+  rsvp: r.rsvp || Object.fromEntries((r.attending_player_ids || []).map((id) => [id, 'yes'])),
+});
+
+const mapMatchFromDb = (r) => ({
+  id: r.id,
+  matchdayId: r.matchday_id,
+  roundNumber: r.round_number,
+  courtNumber: r.court_number,
+  teamAIds: r.team_a_ids || [],
+  teamBIds: r.team_b_ids || [],
+  teamARating: r.team_a_rating,
+  teamBRating: r.team_b_rating,
+  scoreA: r.score_a,
+  scoreB: r.score_b,
+  completed: r.completed,
+});
+
+const mapPickFromDb = (r) => ({
+  id: r.id,
+  matchdayId: r.matchday_id,
+  managerId: r.manager_id,
+  pickedPlayerIds: r.picked_player_ids || [],
+  captainId: r.captain_id,
+  totalCost: r.total_cost,
+});
+
+const mapAwardFromDb = (r) => ({
+  id: r.id,
+  matchdayId: r.matchday_id,
+  awardKey: r.award_key,
+  playerId: r.player_id,
+  note: r.note || '',
+});
+
+// ============================================================
+// Public Store API
+// ============================================================
+export const store = {
+  async loadAll() {
+    const sb = await getSupabase();
+    if (!sb) {
+      return { mode: 'local', lastSyncedAt: new Date().toISOString(), ...loadLocalState() };
+    }
+
+    const [pRes, mdRes, mRes, fpRes, awRes] = await Promise.all([
+      sb.from('players_public').select('*').order('points', { ascending: false }),
+      sb.from('matchdays').select('*').order('date', { ascending: false }),
+      sb.from('matches').select('*').order('round_number', { ascending: true }).order('court_number', { ascending: true }),
+      sb.from('fantasy_picks').select('*'),
+      sb.from('matchday_awards').select('*'),
+    ]);
+
+    for (const res of [pRes, mdRes, mRes, fpRes, awRes]) {
+      if (res.error) throw res.error;
+    }
+
+    return {
+      mode: 'supabase',
+      lastSyncedAt: new Date().toISOString(),
+      players: (pRes.data || []).map(mapPlayerFromDb),
+      matchdays: (mdRes.data || []).map(mapMatchdayFromDb),
+      matches: (mRes.data || []).map(mapMatchFromDb),
+      fantasyPicks: (fpRes.data || []).map(mapPickFromDb),
+      awards: (awRes.data || []).map(mapAwardFromDb),
+    };
+  },
+
+  async setPlayerPin(state, playerId, pin) {
+    if (!/^\d{4}$/.test(String(pin))) {
+      throw new Error('Pincode moet exact 4 cijfers zijn.');
+    }
+    const sb = await getSupabase();
+    if (sb) {
+      const { error } = await sb.rpc('set_player_pin', {
+        p_player_id: playerId,
+        p_pin: String(pin),
+      });
+      if (error) throw error;
+      const p = state.players.find((x) => x.id === playerId);
+      if (p) p.hasPin = true;
+      return true;
+    }
+
+    const hash = await hashPinLocal(playerId, pin);
+    const p = state.players.find((x) => x.id === playerId);
+    if (p) {
+      p.pinHash = hash;
+      p.hasPin = true;
+    }
+    saveLocalState(state);
+    return true;
+  },
+
+  async verifyPlayerPin(state, playerId, pin) {
+    const sb = await getSupabase();
+    if (sb) {
+      const { data, error } = await sb.rpc('verify_player_pin', {
+        p_player_id: playerId,
+        p_pin: String(pin),
+      });
+      if (error) throw error;
+      return Boolean(data);
+    }
+
+    const p = state.players.find((x) => x.id === playerId);
+    if (!p || !p.pinHash) return false;
+    const enteredHash = await hashPinLocal(playerId, pin);
+    return enteredHash === p.pinHash;
+  },
+
+  async resetPlayerPin(state, playerId) {
+    const sb = await getSupabase();
+    if (sb) {
+      const { error } = await sb.rpc('reset_player_pin', { p_player_id: playerId });
+      if (error) throw error;
+    }
+    const p = state.players.find((x) => x.id === playerId);
+    if (p) {
+      p.pinHash = null;
+      p.hasPin = false;
+    }
+    if (!sb) saveLocalState(state);
+  },
+
+  async updatePlayerPoints(state, playerId, points) {
+    const safePts = Math.max(1, Math.min(100, Math.round(Number(points) || 5)));
+    const sb = await getSupabase();
+    if (sb) {
+      const { error } = await sb.from('players').update({ points: safePts }).eq('id', playerId);
+      if (error) throw error;
+    }
+    const p = state.players.find((x) => x.id === playerId);
+    if (p) p.points = safePts;
+    if (!sb) saveLocalState(state);
+  },
+
+  async addReplacementPlayer(state, name, points) {
+    const cleanName = String(name || '').trim().slice(0, 40);
+    if (!cleanName) throw new Error('Vul een naam in.');
+    const hasPoints = points !== '' && points !== null && points !== undefined && !Number.isNaN(Number(points));
+    const parsedPts = hasPoints ? Number(points) : CONFIG.DEFAULT_GUEST_POINTS;
+    const safePts = Math.max(1, Math.min(100, Math.round(parsedPts || CONFIG.DEFAULT_GUEST_POINTS)));
+    const shortName = cleanName.split(' ')[0];
+    const id = `${shortName.toLowerCase().replace(/[^a-z0-9]/g, '') || 'gast'}-${Math.random().toString(36).slice(2, 5)}`;
+    const colors = ['#8E3B59', '#3B6E8E', '#7A5C2E', '#4F5D75', '#6A4C93'];
+    const newPlayer = {
+      id,
+      name: cleanName,
+      shortName,
+      points: safePts,
+      isReplacement: true,
+      isAdmin: false,
+      hasPin: false,
+      pinHash: null,
+      avatarColor: colors[state.players.length % colors.length],
+    };
+
+    const sb = await getSupabase();
+    if (sb) {
+      const { error } = await sb.from('players').insert({
+        id: newPlayer.id,
+        name: newPlayer.name,
+        short_name: newPlayer.shortName,
+        points: newPlayer.points,
+        is_replacement: true,
+        is_admin: false,
+        avatar_color: newPlayer.avatarColor,
+      });
+      if (error) throw error;
+    }
+    state.players.push(newPlayer);
+    if (!sb) saveLocalState(state);
+    return newPlayer;
+  },
+
+  async deleteGuestPlayer(state, playerId) {
+    const target = state.players.find((p) => p.id === playerId);
+    if (!target || !target.isReplacement) {
+      throw new Error('Alleen gasten kunnen worden verwijderd.');
+    }
+    const usedInMatch = (state.matches || []).some(
+      (m) => (m.teamAIds || []).includes(playerId) || (m.teamBIds || []).includes(playerId)
+    );
+    if (usedInMatch) {
+      throw new Error('Deze gast heeft al wedstrijden gespeeld en kan niet verwijderd worden.');
+    }
+    const sb = await getSupabase();
+    if (sb) {
+      const { error } = await sb.from('players').delete().eq('id', playerId);
+      if (error) throw error;
+    }
+    state.players = state.players.filter((p) => p.id !== playerId);
+    for (const md of state.matchdays || []) {
+      md.attendingPlayerIds = (md.attendingPlayerIds || []).filter((id) => id !== playerId);
+      if (md.rsvp) delete md.rsvp[playerId];
+    }
+    if (!sb) saveLocalState(state);
+  },
+
+  async saveMatchday(state, matchday) {
+    const sb = await getSupabase();
+    if (sb) {
+      const { error } = await sb.from('matchdays').upsert({
+        id: matchday.id,
+        date: matchday.date,
+        label: matchday.label,
+        status: matchday.status,
+        attending_player_ids: matchday.attendingPlayerIds,
+        rsvp: matchday.rsvp || {},
+      });
+      if (error) throw error;
+    }
+    const idx = state.matchdays.findIndex((m) => m.id === matchday.id);
+    if (idx >= 0) state.matchdays[idx] = matchday;
+    else state.matchdays.unshift(matchday);
+    if (!sb) saveLocalState(state);
+    return matchday;
+  },
+
+  async replaceRoundMatches(state, matchdayId, roundNumber, newMatches) {
+    const sb = await getSupabase();
+    if (sb) {
+      const { error: delErr } = await sb
+        .from('matches')
+        .delete()
+        .eq('matchday_id', matchdayId)
+        .eq('round_number', roundNumber);
+      if (delErr) throw delErr;
+
+      const rows = newMatches.map((m) => ({
+        id: m.id,
+        matchday_id: m.matchdayId,
+        round_number: m.roundNumber,
+        court_number: m.courtNumber,
+        team_a_ids: m.teamAIds,
+        team_b_ids: m.teamBIds,
+        team_a_rating: m.teamARating,
+        team_b_rating: m.teamBRating,
+        score_a: m.scoreA,
+        score_b: m.scoreB,
+        completed: m.completed,
+      }));
+      const { error: insErr } = await sb.from('matches').insert(rows);
+      if (insErr) throw insErr;
+    }
+
+    state.matches = state.matches.filter(
+      (m) => !(m.matchdayId === matchdayId && m.roundNumber === roundNumber)
+    );
+    state.matches.push(...newMatches);
+    if (!sb) saveLocalState(state);
+  },
+
+  async saveMatchScore(state, matchId, scoreA, scoreB) {
+    const safeA = Math.max(0, Math.min(30, Math.round(Number(scoreA) || 0)));
+    const safeB = Math.max(0, Math.min(30, Math.round(Number(scoreB) || 0)));
+    const sb = await getSupabase();
+    if (sb) {
+      const { error } = await sb
+        .from('matches')
+        .update({ score_a: safeA, score_b: safeB, completed: true })
+        .eq('id', matchId);
+      if (error) throw error;
+    }
+    const m = state.matches.find((x) => x.id === matchId);
+    if (m) {
+      m.scoreA = safeA;
+      m.scoreB = safeB;
+      m.completed = true;
+    }
+    if (!sb) saveLocalState(state);
+  },
+
+  async saveFantasyPick(state, pick) {
+    const sb = await getSupabase();
+    if (sb) {
+      const { error } = await sb.from('fantasy_picks').upsert(
+        {
+          id: pick.id,
+          matchday_id: pick.matchdayId,
+          manager_id: pick.managerId,
+          picked_player_ids: pick.pickedPlayerIds,
+          captain_id: pick.captainId,
+          total_cost: pick.totalCost,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'matchday_id,manager_id' }
+      );
+      if (error) throw error;
+    }
+    const idx = state.fantasyPicks.findIndex(
+      (x) => x.matchdayId === pick.matchdayId && x.managerId === pick.managerId
+    );
+    if (idx >= 0) state.fantasyPicks[idx] = pick;
+    else state.fantasyPicks.push(pick);
+    if (!sb) saveLocalState(state);
+  },
+
+  async addAward(state, award) {
+    const safeNote = String(award.note || '').trim().slice(0, 140);
+    const cleanAward = { ...award, note: safeNote };
+    const sb = await getSupabase();
+    if (sb) {
+      const { error } = await sb.from('matchday_awards').insert({
+        id: cleanAward.id,
+        matchday_id: cleanAward.matchdayId,
+        award_key: cleanAward.awardKey,
+        player_id: cleanAward.playerId,
+        note: cleanAward.note,
+      });
+      if (error) throw error;
+    }
+    state.awards.push(cleanAward);
+    if (!sb) saveLocalState(state);
+  },
+
+  async deleteAward(state, awardId) {
+    const sb = await getSupabase();
+    if (sb) {
+      const { error } = await sb.from('matchday_awards').delete().eq('id', awardId);
+      if (error) throw error;
+    }
+    state.awards = state.awards.filter((a) => a.id !== awardId);
+    if (!sb) saveLocalState(state);
+  },
+};

@@ -1,0 +1,275 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { DEFAULT_PLAYERS, createSeedState } from '../js/data/defaultData.js';
+import { shuffleBalancedMatches, swapPlayersInRound } from '../js/shuffler.js';
+import {
+  buildFantasyLeaderboard,
+  calculateManagerMatchdayScore,
+  calculateMatchdayPlayerScores,
+  computeFantasyScout,
+  isFantasyClosed,
+  validateFantasyPick,
+} from '../js/fantasy.js';
+import { computeFunnyHighlights, computePlayerStats } from '../js/stats.js';
+import { formatDrawForWhatsApp, formatRecapForWhatsApp } from '../js/share.js';
+import { exportStateBackup, hashPinLocal, store } from '../js/store.js';
+
+const CORE_8 = DEFAULT_PLAYERS.filter((p) => !p.isReplacement);
+const PLAYERS_MAP = new Map(DEFAULT_PLAYERS.map((p) => [p.id, p]));
+
+test('Schone start: geen geschiedenis, Katleen 55 ptn, Sam verwijderd', () => {
+  const seed = createSeedState();
+  assert.equal(seed.matches.length, 0);
+  assert.equal(seed.fantasyPicks.length, 0);
+  assert.equal(seed.awards.length, 0);
+  assert.equal(seed.matchdays.length, 1);
+  assert.equal(seed.matchdays[0].status, 'open');
+  assert.equal(seed.matchdays[0].attendingPlayerIds.length, 0);
+
+  const katleen = seed.players.find((p) => p.id === 'katleen');
+  assert.ok(katleen, 'Katleen Swennen moet aanwezig zijn');
+  assert.equal(katleen.points, 55);
+  assert.equal(seed.players.find((p) => p.id === 'sam'), undefined, 'Sam moet verwijderd zijn');
+});
+
+test('Shuffler vormt altijd 2 courts met 8 unieke spelers en zet NOOIT 5+3 tegen 40+30', () => {
+  for (let i = 0; i < 200; i++) {
+    const res = shuffleBalancedMatches(CORE_8, []);
+    assert.equal(res.courts.length, 2);
+
+    const allIds = res.courts.flatMap((c) => [...c.teamA, ...c.teamB].map((p) => p.id));
+    assert.equal(new Set(allIds).size, 8);
+
+    for (const court of res.courts) {
+      const minRating = Math.min(court.teamARating, court.teamBRating);
+      const maxRating = Math.max(court.teamARating, court.teamBRating);
+      assert.ok(
+        !(minRating <= 12 && maxRating >= 45),
+        `Ongelijke match gedetecteerd: ${minRating} vs ${maxRating}`
+      );
+      assert.ok(court.diff <= 15, `Verschil op court ${court.courtNumber} te groot: ${court.diff}`);
+    }
+  }
+});
+
+test('Shuffler werkt ook evenwichtig als gast Katleen Swennen (55 ptn) meespeelt', () => {
+  const katleen = DEFAULT_PLAYERS.find((p) => p.id === 'katleen');
+  // Vervang Maarten (40) door Katleen (55)
+  const withKatleen = [...CORE_8.filter((p) => p.id !== 'maarten'), katleen];
+  assert.equal(withKatleen.length, 8);
+
+  for (let i = 0; i < 50; i++) {
+    const res = shuffleBalancedMatches(withKatleen, []);
+    for (const court of res.courts) {
+      const minRating = Math.min(court.teamARating, court.teamBRating);
+      const maxRating = Math.max(court.teamARating, court.teamBRating);
+      assert.ok(!(minRating <= 12 && maxRating >= 45));
+      assert.ok(court.diff <= 15, `Onbalans met Katleen: Δ${court.diff}`);
+    }
+  }
+});
+
+test('Handmatig spelers wisselen (swapPlayersInRound) herberekent teamratings correct', () => {
+  const roundMatches = [
+    {
+      id: 'm1',
+      courtNumber: 1,
+      teamAIds: ['maarten', 'joris'],
+      teamBIds: ['bert', 'dirk'],
+      teamARating: 43,
+      teamBRating: 40,
+    },
+    {
+      id: 'm2',
+      courtNumber: 2,
+      teamAIds: ['tim', 'tom'],
+      teamBIds: ['bjorn', 'berty'],
+      teamARating: 30,
+      teamBRating: 10,
+    },
+  ];
+
+  const swapped = swapPlayersInRound(roundMatches, 'joris', 'tom', PLAYERS_MAP);
+  assert.deepEqual(swapped[0].teamAIds, ['maarten', 'tom']);
+  assert.equal(swapped[0].teamARating, 45);
+  assert.deepEqual(swapped[1].teamAIds, ['tim', 'joris']);
+  assert.equal(swapped[1].teamARating, 28);
+});
+
+test('Fantasy validatie bewaakt budget (65 ptn), 4 spelers en geldige Kapitein', () => {
+  const overBudget = validateFantasyPick(['maarten', 'bert', 'tom', 'joris'], 'maarten', PLAYERS_MAP);
+  assert.equal(overBudget.valid, false);
+
+  const ok = validateFantasyPick(['maarten', 'dirk', 'tom', 'bjorn'], 'dirk', PLAYERS_MAP);
+  assert.equal(ok.valid, true);
+  assert.equal(ok.totalCost, 60);
+
+  const badCap = validateFantasyPick(['maarten', 'dirk', 'tom', 'bjorn'], 'bert', PLAYERS_MAP);
+  assert.equal(badCap.valid, false);
+});
+
+test('Fantasy puntentelling rekent winst, gelijkspel, games, bagel, reuzendoder, awards en 2x kapitein uit', () => {
+  const matches = [
+    {
+      id: 'm1',
+      matchdayId: 'md1',
+      roundNumber: 1,
+      courtNumber: 1,
+      teamAIds: ['bjorn', 'berty'],
+      teamBIds: ['tim', 'tom'],
+      teamARating: 10,
+      teamBRating: 30,
+      scoreA: 6,
+      scoreB: 0,
+      completed: true,
+    },
+    {
+      id: 'm2',
+      matchdayId: 'md1',
+      roundNumber: 1,
+      courtNumber: 2,
+      teamAIds: ['maarten', 'joris'],
+      teamBIds: ['bert', 'dirk'],
+      teamARating: 43,
+      teamBRating: 40,
+      scoreA: 5,
+      scoreB: 5,
+      completed: true,
+    },
+  ];
+  const awards = [
+    { id: 'a1', matchdayId: 'md1', awardKey: 'derde_helft', playerId: 'berty' },
+  ];
+
+  const scores = calculateMatchdayPlayerScores('md1', matches, awards);
+  assert.equal(scores.get('berty').total, 35);
+  assert.equal(scores.get('maarten').total, 12);
+
+  const pick = {
+    pickedPlayerIds: ['berty', 'bjorn', 'tim', 'tom'],
+    captainId: 'berty',
+  };
+  const mgr = calculateManagerMatchdayScore(pick, scores);
+  assert.equal(mgr.total, 106);
+});
+
+test('Fantasy Scout & WhatsApp formatters werken met gespeelde wedstrijden', () => {
+  const md = { id: 'md1', date: '2026-12-16', label: 'Woensdag 16 dec', status: 'completed' };
+  const matches = [
+    {
+      id: 'm1',
+      matchdayId: 'md1',
+      roundNumber: 1,
+      courtNumber: 1,
+      teamAIds: ['maarten', 'joris'],
+      teamBIds: ['bert', 'dirk'],
+      teamARating: 43,
+      teamBRating: 40,
+      scoreA: 6,
+      scoreB: 4,
+      completed: true,
+    },
+    {
+      id: 'm2',
+      matchdayId: 'md1',
+      roundNumber: 1,
+      courtNumber: 2,
+      teamAIds: ['tim', 'tom'],
+      teamBIds: ['bjorn', 'berty'],
+      teamARating: 30,
+      teamBRating: 10,
+      scoreA: 4,
+      scoreB: 6,
+      completed: true,
+    },
+  ];
+  const picks = [
+    {
+      id: 'fp1',
+      matchdayId: 'md1',
+      managerId: 'berty',
+      pickedPlayerIds: ['maarten', 'dirk', 'berty', 'joris'],
+      captainId: 'berty',
+      totalCost: 58,
+    },
+  ];
+  const awards = [
+    { id: 'a1', matchdayId: 'md1', awardKey: 'derde_helft', playerId: 'dirk', note: 'Top' },
+  ];
+
+  const scout = computeFantasyScout(DEFAULT_PLAYERS, [md], matches, awards, CORE_8.map((p) => p.id));
+  assert.ok(scout.goldenTip);
+  assert.ok(['berty', 'bjorn', 'joris'].includes(scout.goldenTip.player.id));
+
+  const board = buildFantasyLeaderboard(DEFAULT_PLAYERS, [md], matches, picks, awards);
+  const drawText = formatDrawForWhatsApp(md, matches, PLAYERS_MAP);
+  assert.match(drawText, /TENNIS OP WOENSDAG/);
+  assert.match(drawText, /Court 1/);
+
+  const recapText = formatRecapForWhatsApp(md, matches, awards, board, PLAYERS_MAP);
+  assert.match(recapText, /Awards van de avond/);
+  assert.match(recapText, /Fantasy Top 3/);
+
+  const stats = computePlayerStats(DEFAULT_PLAYERS, matches, picks, awards);
+  const funny = computeFunnyHighlights(stats);
+  assert.equal(stats.length, 9);
+  assert.ok(funny.length >= 8);
+});
+
+test('PBKDF2 PIN hashing & JSON Backup (AppSec / Privacy)', async () => {
+  const h1 = await hashPinLocal('berty', '1234');
+  const h2 = await hashPinLocal('berty', '1234');
+  const hOtherUser = await hashPinLocal('maarten', '1234');
+  const hOtherPin = await hashPinLocal('berty', '9999');
+
+  assert.equal(h1, h2);
+  assert.notEqual(h1, hOtherUser);
+  assert.notEqual(h1, hOtherPin);
+
+  const seed = createSeedState();
+  seed.players[0].pinHash = h1;
+  const backup = JSON.parse(exportStateBackup(seed));
+  for (const p of backup.players) {
+    assert.equal('pinHash' in p, false);
+  }
+});
+
+test('Fantasy sluit automatisch op woensdag om 20:00 of zodra een match is afgewerkt', () => {
+  const md = { id: 'md-wed', date: '2026-12-16', status: 'open' };
+  assert.equal(isFantasyClosed(md, new Date(2026, 11, 16, 19, 59, 0), []), false);
+  assert.equal(isFantasyClosed(md, new Date(2026, 11, 16, 20, 0, 0), []), true);
+  assert.equal(isFantasyClosed(md, new Date(2026, 11, 16, 20, 30, 0), []), true);
+  // Ook voor 20:00 gesloten als er al een uitslag is ingevuld
+  assert.equal(
+    isFantasyClosed(md, new Date(2026, 11, 16, 19, 30, 0), [
+      { matchdayId: 'md-wed', completed: true },
+    ]),
+    true
+  );
+});
+
+test('Gasten toevoegen (met optionele punten) en veilig verwijderen', async () => {
+  // Mock minimale localStorage voor Node testomgeving
+  const mem = new Map();
+  globalThis.localStorage = {
+    getItem: (k) => mem.get(k) ?? null,
+    setItem: (k, v) => mem.set(k, String(v)),
+    removeItem: (k) => mem.delete(k),
+  };
+
+  const state = createSeedState();
+  const g1 = await store.addReplacementPlayer(state, 'Pieter Peeters', '');
+  assert.equal(g1.points, 10, 'Leeg puntenveld moet standaard 10 ptn geven');
+
+  const g2 = await store.addReplacementPlayer(state, 'Sofie', 22);
+  assert.equal(g2.points, 22, 'Opgegeven punten moeten onthouden worden');
+
+  // Gast zonder matchen mag verwijderd worden
+  await store.deleteGuestPlayer(state, g1.id);
+  assert.equal(state.players.some((p) => p.id === g1.id), false);
+
+  // Gast met gespeelde match mag NIET verwijderd worden
+  state.matches.push({ id: 'm-g2', teamAIds: [g2.id, 'berty'], teamBIds: ['tom', 'joris'] });
+  await assert.rejects(() => store.deleteGuestPlayer(state, g2.id));
+});

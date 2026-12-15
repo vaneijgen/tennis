@@ -1,0 +1,277 @@
+// Fantasy Engine v2 (Premier League Fantasy + Data Analyst / AI-Scout)
+import { CONFIG } from './config.js';
+import { FANTASY_RULES, FUNNY_AWARDS } from './data/defaultData.js';
+
+const AWARD_BY_KEY = new Map(FUNNY_AWARDS.map((a) => [a.key, a]));
+
+export function isFantasyClosed(matchday, now = new Date(), matches = []) {
+  if (!matchday) return true;
+  if (matchday.status === 'locked' || matchday.status === 'completed') return true;
+  if (matchday.fantasyOverrideOpen) return false;
+  // Sluit ook zodra er al een uitslag is ingevuld voor deze speeldag
+  if ((matches || []).some((m) => m.matchdayId === matchday.id && m.completed)) return true;
+  if (!matchday.date) return false;
+
+  const [y, m, d] = matchday.date.split('-').map(Number);
+  if (!y || !m || !d) return false;
+  // Standaard deadline: woensdag om 20:00 lokale tijd
+  const deadline = new Date(y, m - 1, d, 20, 0, 0, 0);
+  return now.getTime() >= deadline.getTime();
+}
+
+export function getFantasyDeadlineLabel(matchday, now = new Date(), matches = []) {
+  if (!matchday?.date) return '';
+  const [y, m, d] = matchday.date.split('-').map(Number);
+  const deadline = new Date(y, m - 1, d, 20, 0, 0, 0);
+  const closed = isFantasyClosed(matchday, now, matches);
+  const dateStr = deadline.toLocaleDateString('nl-BE', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+  });
+  if (closed) {
+    return `Gesloten (${dateStr} om 20:00)`;
+  }
+  const diffMs = deadline.getTime() - now.getTime();
+  const diffHours = Math.floor(diffMs / 3600000);
+  const diffMins = Math.floor((diffMs % 3600000) / 60000);
+  if (diffHours < 24 && diffHours >= 0) {
+    return `Sluit vandaag om 20:00 (nog ${diffHours}u ${diffMins}m)`;
+  }
+  return `Sluit ${dateStr} om 20:00`;
+}
+
+export function validateFantasyPick(pickedPlayerIds, captainId, playersById) {
+  const uniqueIds = [...new Set(pickedPlayerIds || [])];
+  if (uniqueIds.length !== CONFIG.FANTASY_SQUAD_SIZE) {
+    return {
+      valid: false,
+      error: `Kies exact ${CONFIG.FANTASY_SQUAD_SIZE} spelers voor je ploeg.`,
+      totalCost: 0,
+    };
+  }
+  if (!captainId || !uniqueIds.includes(captainId)) {
+    return {
+      valid: false,
+      error: 'Kies 1 speler uit je ploeg als Kapitein (2x punten).',
+      totalCost: 0,
+    };
+  }
+
+  let totalCost = 0;
+  for (const id of uniqueIds) {
+    const p = playersById.get(id);
+    if (!p) {
+      return { valid: false, error: 'Onbekende speler geselecteerd.', totalCost: 0 };
+    }
+    totalCost += p.points || 0;
+  }
+
+  if (totalCost > CONFIG.FANTASY_BUDGET) {
+    return {
+      valid: false,
+      error: `Budget overschreden (${totalCost}/${CONFIG.FANTASY_BUDGET} ptn).`,
+      totalCost,
+    };
+  }
+
+  return { valid: true, error: null, totalCost };
+}
+
+export function calculateMatchdayPlayerScores(matchdayId, matches, awards) {
+  const scores = new Map();
+
+  function addEntry(playerId, label, points) {
+    if (!scores.has(playerId)) {
+      scores.set(playerId, { total: 0, breakdown: [] });
+    }
+    const entry = scores.get(playerId);
+    entry.total += points;
+    entry.breakdown.push({ label, points });
+  }
+
+  const dayMatches = (matches || []).filter((m) => m.matchdayId === matchdayId && m.completed);
+  const playedSet = new Set();
+
+  for (const m of dayMatches) {
+    const scoreA = Number(m.scoreA ?? 0);
+    const scoreB = Number(m.scoreB ?? 0);
+    const teamA = m.teamAIds || [];
+    const teamB = m.teamBIds || [];
+    const ratingA = Number(m.teamARating ?? 0);
+    const ratingB = Number(m.teamBRating ?? 0);
+
+    const aWon = scoreA > scoreB;
+    const bWon = scoreB > scoreA;
+    const isDraw = scoreA === scoreB;
+
+    for (const pid of [...teamA, ...teamB]) {
+      if (!playedSet.has(pid)) {
+        playedSet.add(pid);
+        addEntry(pid, 'Gespeeld', FANTASY_RULES.PLAYED);
+      }
+    }
+
+    for (const pid of teamA) {
+      if (aWon) {
+        addEntry(pid, `Winst (Court ${m.courtNumber})`, FANTASY_RULES.WIN);
+        if (scoreB === 0 && scoreA >= 6) {
+          addEntry(pid, 'Bagel uitgedeeld 🥯', FANTASY_RULES.BAGEL_BONUS);
+        }
+        if (ratingB - ratingA >= FANTASY_RULES.GIANT_KILLER_THRESHOLD) {
+          addEntry(pid, 'Reuzendoder ⚔️', FANTASY_RULES.GIANT_KILLER_BONUS);
+        }
+      } else if (isDraw) {
+        addEntry(pid, `Gelijkspel (Court ${m.courtNumber})`, FANTASY_RULES.DRAW);
+      }
+      if (scoreA > 0) {
+        addEntry(pid, `${scoreA} games gewonnen`, scoreA * FANTASY_RULES.PER_GAME_WON);
+      }
+    }
+
+    for (const pid of teamB) {
+      if (bWon) {
+        addEntry(pid, `Winst (Court ${m.courtNumber})`, FANTASY_RULES.WIN);
+        if (scoreA === 0 && scoreB >= 6) {
+          addEntry(pid, 'Bagel uitgedeeld 🥯', FANTASY_RULES.BAGEL_BONUS);
+        }
+        if (ratingA - ratingB >= FANTASY_RULES.GIANT_KILLER_THRESHOLD) {
+          addEntry(pid, 'Reuzendoder ⚔️', FANTASY_RULES.GIANT_KILLER_BONUS);
+        }
+      } else if (isDraw) {
+        addEntry(pid, `Gelijkspel (Court ${m.courtNumber})`, FANTASY_RULES.DRAW);
+      }
+      if (scoreB > 0) {
+        addEntry(pid, `${scoreB} games gewonnen`, scoreB * FANTASY_RULES.PER_GAME_WON);
+      }
+    }
+  }
+
+  const dayAwards = (awards || []).filter((a) => a.matchdayId === matchdayId);
+  for (const aw of dayAwards) {
+    const def = AWARD_BY_KEY.get(aw.awardKey);
+    if (def) {
+      addEntry(aw.playerId, `${def.emoji} ${def.title}`, def.fantasyPoints);
+    }
+  }
+
+  return scores;
+}
+
+export function calculateManagerMatchdayScore(pick, playerScoresMap) {
+  if (!pick) return { total: 0, playerDetails: [] };
+
+  let total = 0;
+  const playerDetails = (pick.pickedPlayerIds || []).map((pid) => {
+    const base = playerScoresMap.get(pid)?.total || 0;
+    const isCaptain = pid === pick.captainId;
+    const finalPoints = isCaptain ? base * CONFIG.CAPTAIN_MULTIPLIER : base;
+    total += finalPoints;
+    return {
+      playerId: pid,
+      basePoints: base,
+      isCaptain,
+      finalPoints,
+    };
+  });
+
+  return { total, playerDetails };
+}
+
+export function buildFantasyLeaderboard(players, matchdays, matches, fantasyPicks, awards) {
+  const managerTotals = new Map();
+
+  for (const p of players) {
+    managerTotals.set(p.id, {
+      player: p,
+      totalPoints: 0,
+      weeksPlayed: 0,
+      bestWeek: 0,
+      lastWeekPoints: 0,
+      history: [],
+    });
+  }
+
+  const sortedMatchdays = [...(matchdays || [])].sort((a, b) => a.date.localeCompare(b.date));
+  let latestScoredMatchdayId = null;
+
+  for (const md of sortedMatchdays) {
+    const dayMatches = matches.filter((m) => m.matchdayId === md.id && m.completed);
+    if (dayMatches.length === 0) continue;
+
+    latestScoredMatchdayId = md.id;
+    const playerScores = calculateMatchdayPlayerScores(md.id, matches, awards);
+    const dayPicks = fantasyPicks.filter((fp) => fp.matchdayId === md.id);
+
+    for (const pick of dayPicks) {
+      const row = managerTotals.get(pick.managerId);
+      if (!row) continue;
+      const res = calculateManagerMatchdayScore(pick, playerScores);
+      row.totalPoints += res.total;
+      row.weeksPlayed += 1;
+      row.bestWeek = Math.max(row.bestWeek, res.total);
+      row.history.push({ matchdayId: md.id, label: md.label, points: res.total });
+    }
+  }
+
+  if (latestScoredMatchdayId) {
+    for (const row of managerTotals.values()) {
+      const last = row.history.find((h) => h.matchdayId === latestScoredMatchdayId);
+      row.lastWeekPoints = last ? last.points : 0;
+    }
+  }
+
+  return [...managerTotals.values()]
+    .filter((r) => !r.player.isReplacement || r.weeksPlayed > 0)
+    .sort(
+      (a, b) =>
+        b.totalPoints - a.totalPoints ||
+        b.bestWeek - a.bestWeek ||
+        a.player.name.localeCompare(b.player.name)
+    );
+}
+
+/**
+ * Data Analyst & AI-Scout:
+ * Berekent per speler de recente vorm (gem. fantasy punten over laatste 3 speeldagen)
+ * en een Waarde-index (punten per 10 ptn aankoopprijs), en selecteert de Gouden Tip.
+ */
+export function computeFantasyScout(players, matchdays, matches, awards, attendingPlayerIds = []) {
+  const recentCompletedMds = [...(matchdays || [])]
+    .filter((md) => matches.some((m) => m.matchdayId === md.id && m.completed))
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .slice(0, 3);
+
+  const totals = new Map();
+  const counts = new Map();
+
+  for (const md of recentCompletedMds) {
+    const scores = calculateMatchdayPlayerScores(md.id, matches, awards);
+    for (const [pid, entry] of scores.entries()) {
+      totals.set(pid, (totals.get(pid) || 0) + entry.total);
+      counts.set(pid, (counts.get(pid) || 0) + 1);
+    }
+  }
+
+  const metricsById = new Map();
+  let goldenTip = null;
+
+  for (const p of players) {
+    const played = counts.get(p.id) || 0;
+    const avgForm = played > 0 ? Math.round((totals.get(p.id) / played) * 10) / 10 : 0;
+    const valueIndex =
+      played > 0 && p.points > 0 ? Math.round(((avgForm / p.points) * 10) * 10) / 10 : 0;
+
+    const info = { player: p, avgForm, valueIndex, sampleWeeks: played };
+    metricsById.set(p.id, info);
+
+    const isAttending = attendingPlayerIds.length === 0 || attendingPlayerIds.includes(p.id);
+    if (isAttending && played > 0) {
+      if (!goldenTip || info.valueIndex > goldenTip.valueIndex) {
+        goldenTip = info;
+      }
+    }
+  }
+
+  return { metricsById, goldenTip };
+}

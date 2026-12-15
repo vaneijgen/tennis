@@ -1,0 +1,198 @@
+// Standaard spelerslijst, invallers, grappige awards en optionele demo-historiek
+
+export const DEFAULT_PLAYERS = [
+  {
+    id: 'maarten',
+    name: 'Maarten Mallet',
+    shortName: 'Maarten',
+    points: 40,
+    isReplacement: false,
+    isAdmin: false,
+    pinHash: null,
+    avatarColor: '#0F4C3A',
+  },
+  {
+    id: 'bert',
+    name: 'Bert Croimans',
+    shortName: 'Bert',
+    points: 30,
+    isReplacement: false,
+    isAdmin: false,
+    pinHash: null,
+    avatarColor: '#C85A2D',
+  },
+  {
+    id: 'tim',
+    name: 'Tim Mallet',
+    shortName: 'Tim',
+    points: 25,
+    isReplacement: false,
+    isAdmin: false,
+    pinHash: null,
+    avatarColor: '#1B6B52',
+  },
+  {
+    id: 'dirk',
+    name: 'Dirk Baeten',
+    shortName: 'Dirk',
+    points: 10,
+    isReplacement: false,
+    isAdmin: false,
+    pinHash: null,
+    avatarColor: '#A6441E',
+  },
+  {
+    id: 'tom',
+    name: 'Tom Mallet',
+    shortName: 'Tom',
+    points: 5,
+    isReplacement: false,
+    isAdmin: false,
+    pinHash: null,
+    avatarColor: '#2E7D63',
+  },
+  {
+    id: 'bjorn',
+    name: 'Bjorn Simons',
+    shortName: 'Bjorn',
+    points: 5,
+    isReplacement: false,
+    isAdmin: false,
+    pinHash: null,
+    avatarColor: '#D97236',
+  },
+  {
+    id: 'berty',
+    name: 'Berty Van Eijgen',
+    shortName: 'Berty',
+    points: 5,
+    isReplacement: false,
+    isAdmin: true,
+    pinHash: null,
+    avatarColor: '#0B3B2D',
+  },
+  {
+    id: 'joris',
+    name: 'Joris Schouteden',
+    shortName: 'Joris',
+    points: 3,
+    isReplacement: false,
+    isAdmin: false,
+    pinHash: null,
+    avatarColor: '#B85026',
+  },
+  {
+    id: 'katleen',
+    name: 'Katleen Swennen',
+    shortName: 'Katleen',
+    points: 55,
+    isReplacement: true,
+    isAdmin: false,
+    pinHash: null,
+    avatarColor: '#8E3B59',
+  },
+];
+
+export const FUNNY_AWARDS = [
+  {
+    key: 'derde_helft',
+    emoji: '🍺',
+    title: 'Derde Helft Kampioen',
+    description: 'Onbetwiste MVP in de kantine na de match',
+    fantasyPoints: 3,
+  },
+  {
+    key: 'de_muur',
+    emoji: '🧱',
+    title: 'De Muur',
+    description: 'Bracht werkelijk elke onmogelijke bal terug',
+    fantasyPoints: 3,
+  },
+  {
+    key: 'netband',
+    emoji: '🕸️',
+    title: 'Geluksvogel',
+    description: 'Meeste geluksballen via de netband',
+    fantasyPoints: 2,
+  },
+  {
+    key: 'mcenroe',
+    emoji: '😤',
+    title: 'McEnroe Award',
+    description: 'Meeste discussie over de lijnen ("Die was IN!")',
+    fantasyPoints: 1,
+  },
+  {
+    key: 'over_het_hek',
+    emoji: '🚀',
+    title: 'Homerun',
+    description: 'Sloeg de meeste ballen over het hek',
+    fantasyPoints: -1,
+  },
+  {
+    key: 'dubbele_fout',
+    emoji: '🎁',
+    title: 'De Gulle Gever',
+    description: 'Meeste dubbele fouten op belangrijke punten',
+    fantasyPoints: -1,
+  },
+];
+
+export const FANTASY_RULES = {
+  PLAYED: 2,
+  WIN: 10,
+  DRAW: 5,
+  PER_GAME_WON: 1,
+  BAGEL_BONUS: 6, // 6-0 of hoger met 0 tegen
+  GIANT_KILLER_BONUS: 8, // winnen tegen duo met >= 10 ptn hogere rating
+  GIANT_KILLER_THRESHOLD: 10,
+};
+
+export function getNextWednesdayISO(fromDate = new Date()) {
+  const d = new Date(fromDate);
+  const day = d.getDay(); // 0=zo, 3=wo
+  const diff = (3 - day + 7) % 7;
+  d.setDate(d.getDate() + diff);
+  return d.toISOString().slice(0, 10);
+}
+
+export function getPreviousWednesdayISO(fromDate = new Date()) {
+  const d = new Date(fromDate);
+  const day = d.getDay();
+  const diff = day >= 3 ? day - 3 : day + 4;
+  d.setDate(d.getDate() - (diff === 0 ? 7 : diff));
+  return d.toISOString().slice(0, 10);
+}
+
+export function formatDutchDate(isoDate) {
+  if (!isoDate) return '';
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const date = new Date(y, m - 1, d);
+  return date.toLocaleDateString('nl-BE', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+  });
+}
+
+// Schone start vanaf de eerstvolgende woensdag (alle tellers op nul, geen geschiedenis)
+export function createSeedState() {
+  const nextWed = getNextWednesdayISO();
+
+  return {
+    players: DEFAULT_PLAYERS.map((p) => ({ ...p })),
+    matchdays: [
+      {
+        id: 'md-1',
+        date: nextWed,
+        label: `Woensdag ${formatDutchDate(nextWed)}`,
+        status: 'open',
+        attendingPlayerIds: [],
+        rsvp: {},
+      },
+    ],
+    matches: [],
+    fantasyPicks: [],
+    awards: [],
+  };
+}
