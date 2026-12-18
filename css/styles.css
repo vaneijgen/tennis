@@ -750,6 +750,15 @@ svg.icon {
   white-space: nowrap;
 }
 
+.score-pill-multi {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-size: 16px;
+  line-height: 1.15;
+  padding: 5px 10px;
+}
+
 .vs-pill {
   font-size: 11px;
   font-weight: 700;
@@ -1002,17 +1011,24 @@ table.rg-table tr:last-child td {
   position: relative;
 }
 
+.nav-btn svg.icon {
+  width: 20px;
+  height: 20px;
+}
+
 .nav-btn.active {
   color: var(--rg-clay-dark);
+  font-weight: 700;
 }
 
 .nav-btn.active::before {
   content: '';
   position: absolute;
   top: 0;
-  left: 28%;
-  right: 28%;
-  height: 2px;
+  left: 24%;
+  right: 24%;
+  height: 3px;
+  border-radius: 0 0 3px 3px;
   background: var(--rg-clay);
 }
 
@@ -1051,6 +1067,54 @@ table.rg-table tr:last-child td {
   align-items: center;
   gap: 12px;
   margin: 16px 0;
+}
+
+.score-teams-header {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  font-size: 13px;
+  margin: 10px 0 8px;
+  padding: 0 4px;
+}
+
+.set-editor-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.set-editor-row {
+  padding: 10px;
+  border: 1.5px solid var(--rg-line);
+  border-radius: 10px;
+  background: var(--rg-bg);
+  cursor: pointer;
+  transition: border-color 0.15s ease;
+}
+
+.set-editor-row.active {
+  border-color: var(--rg-clay);
+  background: #fff;
+}
+
+.set-editor-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.score-summary-bar {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--rg-bg);
+  border: 1px solid var(--rg-line);
+  text-align: center;
+  font-size: 12.5px;
 }
 
 .stepper-box {

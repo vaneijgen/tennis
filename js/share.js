@@ -1,5 +1,6 @@
 // WhatsApp & Klembord deel-hulpfuncties (PM / PMM groei & gebruiksgemak)
 import { FUNNY_AWARDS } from './data/defaultData.js';
+import { formatMatchScore } from './matchScore.js';
 import { getBalanceBadge } from './shuffler.js';
 
 function cleanLabel(label) {
@@ -21,11 +22,13 @@ export function formatDrawForWhatsApp(matchday, dayMatches, playersMap) {
     for (const m of rMatches) {
       const a = (m.teamAIds || []).map((id) => playersMap.get(id)?.shortName || id).join(' & ');
       const b = (m.teamBIds || []).map((id) => playersMap.get(id)?.shortName || id).join(' & ');
+      const isSingles = (m.teamAIds || []).length === 1 && (m.teamBIds || []).length === 1;
+      const typeTag = isSingles ? ' (Enkel)' : '';
       const diff = Math.abs((m.teamARating || 0) - (m.teamBRating || 0));
       const bal = getBalanceBadge(diff);
-      const scoreText = m.completed ? ` → *${m.scoreA} - ${m.scoreB}*` : '';
+      const scoreText = m.completed ? ` → *${formatMatchScore(m, ', ')}*` : '';
       lines.push(
-        `• Court ${m.courtNumber}: ${a} (${m.teamARating}) vs ${b} (${m.teamBRating})${scoreText} ${bal.emoji}`
+        `• Court ${m.courtNumber}${typeTag}: ${a} (${m.teamARating}) vs ${b} (${m.teamBRating})${scoreText} ${bal.emoji}`
       );
     }
     lines.push('');
@@ -42,7 +45,7 @@ export function formatRecapForWhatsApp(matchday, dayMatches, dayAwards, fantasyB
     if (!m.completed) continue;
     const a = (m.teamAIds || []).map((id) => playersMap.get(id)?.shortName || id).join(' & ');
     const b = (m.teamBIds || []).map((id) => playersMap.get(id)?.shortName || id).join(' & ');
-    lines.push(`🎾 R${m.roundNumber} Court ${m.courtNumber}: ${a} *${m.scoreA}-${m.scoreB}* ${b}`);
+    lines.push(`🎾 R${m.roundNumber} Court ${m.courtNumber}: ${a} *${formatMatchScore(m, ', ')}* ${b}`);
   }
 
   if (dayAwards.length > 0) {

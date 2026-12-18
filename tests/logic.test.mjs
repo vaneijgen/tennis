@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { CONFIG } from '../js/config.js';
-import { DEFAULT_PLAYERS, createSeedState } from '../js/data/defaultData.js';
+import { DEFAULT_PLAYERS, FANTASY_RULES, FUNNY_AWARDS, createSeedState } from '../js/data/defaultData.js';
 import { shuffleBalancedMatches, swapPlayersInRound } from '../js/shuffler.js';
 import {
   buildFantasyLeaderboard,
@@ -14,6 +14,7 @@ import {
   validateFantasyPick,
 } from '../js/fantasy.js';
 import { computeFunnyHighlights, computePlayerStats } from '../js/stats.js';
+import { evaluateMatchScore, formatMatchScore } from '../js/matchScore.js';
 import { formatDrawForWhatsApp, formatRecapForWhatsApp } from '../js/share.js';
 import { exportStateBackup, hashPinLocal, store } from '../js/store.js';
 
@@ -192,7 +193,8 @@ test('Fantasy puntentelling rekent winst, gelijkspel, games, bagel, reuzendoder,
   ];
 
   const scores = calculateMatchdayPlayerScores('md1', matches, awards);
-  assert.equal(scores.get('berty').total, 35);
+  // Berty: 2 (gespeeld) + 10 (winst) + 3 (1 set) + 6 (bagel) + 8 (reuzendoder) + 6 (games) + 3 (award) = 38
+  assert.equal(scores.get('berty').total, 38);
   assert.equal(scores.get('maarten').total, 12);
 
   const pick = {
@@ -200,7 +202,8 @@ test('Fantasy puntentelling rekent winst, gelijkspel, games, bagel, reuzendoder,
     captainId: 'berty',
   };
   const mgr = calculateManagerMatchdayScore(pick, scores);
-  assert.equal(mgr.total, 106);
+  // 38*2 + 35 + 2 + 2 = 115
+  assert.equal(mgr.total, 115);
 });
 
 test('Fantasy Scout & WhatsApp formatters werken met gespeelde wedstrijden', () => {
@@ -329,4 +332,194 @@ test('Gasten toevoegen (met optionele punten) en veilig verwijderen', async () =
   } finally {
     CONFIG.SUPABASE_URL = prevUrl;
   }
+});
+
+test('Awards: Service Kanon (+3), Pechvogel (+2) en Geluksvogel (-2) tellen correct mee', () => {
+  const serviceKanon = FUNNY_AWARDS.find((a) => a.key === 'service_kanon');
+  const geluksvogel = FUNNY_AWARDS.find((a) => a.key === 'netband');
+  const pechvogel = FUNNY_AWARDS.find((a) => a.key === 'pechvogel');
+
+  assert.ok(serviceKanon && serviceKanon.fantasyPoints > 0, 'Service Kanon moet positieve punten geven');
+  assert.ok(geluksvogel && geluksvogel.fantasyPoints < 0, 'Geluksvogel moet punten aftrekken');
+  assert.ok(pechvogel && pechvogel.fantasyPoints > 0, 'Pechvogel moet punten bijtellen');
+
+  const matches = [
+    {
+      id: 'm-aw',
+      matchdayId: 'md-aw',
+      roundNumber: 1,
+      courtNumber: 1,
+      teamAIds: ['maarten', 'joris'],
+      teamBIds: ['bert', 'dirk'],
+      teamARating: 43,
+      teamBRating: 40,
+      scoreA: 6,
+      scoreB: 4,
+      completed: true,
+    },
+  ];
+  const awards = [
+    { id: 'aw1', matchdayId: 'md-aw', awardKey: 'service_kanon', playerId: 'maarten' },
+    { id: 'aw2', matchdayId: 'md-aw', awardKey: 'netband', playerId: 'bert' },
+    { id: 'aw3', matchdayId: 'md-aw', awardKey: 'pechvogel', playerId: 'dirk' },
+  ];
+
+  const scores = calculateMatchdayPlayerScores('md-aw', matches, awards);
+  // Maarten: 2 (gespeeld) + 10 (winst) + 3 (1 set) + 6 (games) + 3 (Service Kanon) = 24
+  assert.equal(scores.get('maarten').total, 24);
+  // Bert: 2 (gespeeld) + 4 (games) - 2 (Geluksvogel) = 4
+  assert.equal(scores.get('bert').total, 4);
+  // Dirk: 2 (gespeeld) + 4 (games) + 2 (Pechvogel) = 8
+  assert.equal(scores.get('dirk').total, 8);
+});
+
+test('Shuffler ondersteunt 4 spelers (1 dubbel) en 6 spelers (1 dubbel + 1 enkel)', () => {
+  // 4 spelers -> 1 dubbel
+  const fourPlayers = CORE_8.slice(0, 4);
+  for (let i = 0; i < 30; i++) {
+    const res4 = shuffleBalancedMatches(fourPlayers, []);
+    assert.equal(res4.courts.length, 1);
+    assert.equal(res4.courts[0].teamA.length, 2);
+    assert.equal(res4.courts[0].teamB.length, 2);
+    const ids4 = [...res4.courts[0].teamA, ...res4.courts[0].teamB].map((p) => p.id);
+    assert.equal(new Set(ids4).size, 4);
+  }
+
+  // 6 spelers -> 1 dubbel (Court 1) + 1 enkel (Court 2)
+  const sixPlayers = CORE_8.slice(0, 6);
+  for (let i = 0; i < 50; i++) {
+    const res6 = shuffleBalancedMatches(sixPlayers, []);
+    assert.equal(res6.courts.length, 2);
+    assert.equal(res6.courts[0].courtNumber, 1);
+    assert.equal(res6.courts[0].teamA.length, 2);
+    assert.equal(res6.courts[0].teamB.length, 2);
+    assert.equal(res6.courts[1].courtNumber, 2);
+    assert.equal(res6.courts[1].teamA.length, 1);
+    assert.equal(res6.courts[1].teamB.length, 1);
+    const ids6 = res6.courts.flatMap((c) => [...c.teamA, ...c.teamB].map((p) => p.id));
+    assert.equal(new Set(ids6).size, 6);
+  }
+
+  // Ongeldige aantallen moeten een fout geven
+  assert.throws(() => shuffleBalancedMatches(CORE_8.slice(0, 3), []));
+  assert.throws(() => shuffleBalancedMatches(CORE_8.slice(0, 5), []));
+  assert.throws(() => shuffleBalancedMatches(CORE_8.slice(0, 7), []));
+});
+
+test('Fantasy Confidence Booster geeft extra punten als je op jezelf stemt incl. kapitein', () => {
+  const matches = [
+    {
+      id: 'm-cb',
+      matchdayId: 'md-cb',
+      roundNumber: 1,
+      courtNumber: 1,
+      teamAIds: ['maarten', 'joris'],
+      teamBIds: ['bert', 'dirk'],
+      teamARating: 43,
+      teamBRating: 40,
+      scoreA: 6,
+      scoreB: 4,
+      completed: true,
+    },
+  ];
+  const scores = calculateMatchdayPlayerScores('md-cb', matches, []);
+  // Maarten: 21, Joris: 21, Bert: 6, Dirk: 6
+
+  // Zelf gekozen als kapitein + gespeeld -> Confidence Booster (+5)
+  const selfCap = calculateManagerMatchdayScore(
+    { managerId: 'joris', pickedPlayerIds: ['maarten', 'joris'], captainId: 'joris' },
+    scores
+  );
+  assert.equal(selfCap.confidenceBoosterPoints, FANTASY_RULES.CONFIDENCE_BOOSTER_BONUS);
+  assert.equal(selfCap.total, 21 + 21 * 2 + FANTASY_RULES.CONFIDENCE_BOOSTER_BONUS);
+
+  // Zelf gekozen maar GEEN kapitein -> geen booster
+  const selfNoCap = calculateManagerMatchdayScore(
+    { managerId: 'joris', pickedPlayerIds: ['maarten', 'joris'], captainId: 'maarten' },
+    scores
+  );
+  assert.equal(selfNoCap.confidenceBoosterPoints, 0);
+  assert.equal(selfNoCap.total, 21 * 2 + 21);
+
+  // Zelf gekozen als kapitein maar NIET gespeeld -> geen booster
+  const notPlayed = calculateManagerMatchdayScore(
+    { managerId: 'berty', pickedPlayerIds: ['berty', 'maarten'], captainId: 'berty' },
+    scores
+  );
+  assert.equal(notPlayed.confidenceBoosterPoints, 0);
+  assert.equal(notPlayed.total, 21);
+});
+
+test('Multi-set scores: onafgewerkte 2e set (6-4, 2-4 = gelijkspel), 3-setter & +3 ptn per gewonnen set', () => {
+  // 1. Onafgewerkte 2e set: 6-4, 2-4 -> 8-8 games = gelijkspel, maar A heeft 1 afgewerkte set (+3)
+  const unfinishedDraw = {
+    id: 'ms1',
+    matchdayId: 'md-ms',
+    roundNumber: 1,
+    courtNumber: 1,
+    teamAIds: ['maarten', 'joris'],
+    teamBIds: ['bert', 'dirk'],
+    teamARating: 43,
+    teamBRating: 40,
+    sets: [{ a: 6, b: 4 }, { a: 2, b: 4 }],
+    scoreA: 8,
+    scoreB: 8,
+    completed: true,
+  };
+  const ev1 = evaluateMatchScore(unfinishedDraw);
+  assert.equal(ev1.isDraw, true);
+  assert.equal(ev1.gamesA, 8);
+  assert.equal(ev1.gamesB, 8);
+  assert.equal(ev1.setsWonA, 1);
+  assert.equal(ev1.setsWonB, 0);
+  assert.equal(formatMatchScore(unfinishedDraw, ', '), '6–4, 2–4');
+
+  const scores1 = calculateMatchdayPlayerScores('md-ms', [unfinishedDraw], []);
+  // Maarten: 2 (gespeeld) + 5 (gelijkspel) + 3 (1 set) + 8 (games) = 18
+  assert.equal(scores1.get('maarten').total, 18);
+  // Bert: 2 (gespeeld) + 5 (gelijkspel) + 0 (sets) + 8 (games) = 15
+  assert.equal(scores1.get('bert').total, 15);
+
+  // 2. Onafgewerkte 2e set met gamesvoorsprong: 6-4, 3-2 -> 9-6 games = A wint
+  const ev2 = evaluateMatchScore({ sets: [{ a: 6, b: 4 }, { a: 3, b: 2 }] });
+  assert.equal(ev2.aWon, true);
+  assert.equal(ev2.setsWonA, 1);
+  assert.equal(ev2.setsWonB, 0);
+
+  // 3. Volledige 3-setter: 6-4, 0-6, 6-4 -> A wint (2-1 sets, ondanks 12-14 games), B krijgt bagel + 1 set!
+  const threeSetter = {
+    id: 'ms3',
+    matchdayId: 'md-ms3',
+    roundNumber: 1,
+    courtNumber: 1,
+    teamAIds: ['maarten', 'joris'],
+    teamBIds: ['bert', 'dirk'],
+    teamARating: 43,
+    teamBRating: 40,
+    sets: [{ a: 6, b: 4 }, { a: 0, b: 6 }, { a: 6, b: 4 }],
+    scoreA: 12,
+    scoreB: 14,
+    completed: true,
+  };
+  const ev3 = evaluateMatchScore(threeSetter);
+  assert.equal(ev3.aWon, true);
+  assert.equal(ev3.setsWonA, 2);
+  assert.equal(ev3.setsWonB, 1);
+  assert.equal(ev3.bagelsB, 1);
+
+  const scores3 = calculateMatchdayPlayerScores('md-ms3', [threeSetter], []);
+  // Maarten: 2 (gespeeld) + 10 (winst) + 6 (2 sets) + 12 (games) = 30
+  assert.equal(scores3.get('maarten').total, 30);
+  // Bert: 2 (gespeeld) + 3 (1 set) + 6 (bagel in set 2) + 14 (games) = 25
+  assert.equal(scores3.get('bert').total, 25);
+
+  // Stats tellen setsWon en setsLost mee
+  const stats = computePlayerStats(DEFAULT_PLAYERS, [threeSetter], [], []);
+  const stMaarten = stats.find((s) => s.player.id === 'maarten');
+  const stBert = stats.find((s) => s.player.id === 'bert');
+  assert.equal(stMaarten.setsWon, 2);
+  assert.equal(stMaarten.setsLost, 1);
+  assert.equal(stBert.setsWon, 1);
+  assert.equal(stBert.setsLost, 2);
+  assert.equal(stBert.bagelsGiven, 1);
 });

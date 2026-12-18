@@ -159,6 +159,7 @@ const mapMatchFromDb = (r) => ({
   teamBRating: r.team_b_rating,
   scoreA: r.score_a,
   scoreB: r.score_b,
+  sets: Array.isArray(r.sets) ? r.sets : null,
   completed: r.completed,
 });
 
@@ -412,19 +413,25 @@ export const store = {
         .eq('round_number', roundNumber);
       if (delErr) throw delErr;
 
-      const rows = newMatches.map((m) => ({
-        id: m.id,
-        matchday_id: m.matchdayId,
-        round_number: m.roundNumber,
-        court_number: m.courtNumber,
-        team_a_ids: m.teamAIds,
-        team_b_ids: m.teamBIds,
-        team_a_rating: m.teamARating,
-        team_b_rating: m.teamBRating,
-        score_a: m.scoreA,
-        score_b: m.scoreB,
-        completed: m.completed,
-      }));
+      const rows = newMatches.map((m) => {
+        const row = {
+          id: m.id,
+          matchday_id: m.matchdayId,
+          round_number: m.roundNumber,
+          court_number: m.courtNumber,
+          team_a_ids: m.teamAIds,
+          team_b_ids: m.teamBIds,
+          team_a_rating: m.teamARating,
+          team_b_rating: m.teamBRating,
+          score_a: m.scoreA,
+          score_b: m.scoreB,
+          completed: m.completed,
+        };
+        if (Array.isArray(m.sets) && m.sets.length > 0) {
+          row.sets = m.sets;
+        }
+        return row;
+      });
       const { error: insErr } = await sb.from('matches').insert(rows);
       if (insErr) throw insErr;
     }
@@ -436,21 +443,38 @@ export const store = {
     if (!sb) saveLocalState(state);
   },
 
-  async saveMatchScore(state, matchId, scoreA, scoreB) {
-    const safeA = Math.max(0, Math.min(30, Math.round(Number(scoreA) || 0)));
-    const safeB = Math.max(0, Math.min(30, Math.round(Number(scoreB) || 0)));
+  async saveMatchScore(state, matchId, scoreA, scoreB, sets = null) {
+    const cleanSets =
+      Array.isArray(sets) && sets.length > 0
+        ? sets.slice(0, 3).map((s) => ({
+            a: Math.max(0, Math.min(20, Math.round(Number(s?.a) || 0))),
+            b: Math.max(0, Math.min(20, Math.round(Number(s?.b) || 0))),
+          }))
+        : null;
+    const rawA = cleanSets ? cleanSets.reduce((sum, s) => sum + s.a, 0) : scoreA;
+    const rawB = cleanSets ? cleanSets.reduce((sum, s) => sum + s.b, 0) : scoreB;
+    const safeA = Math.max(0, Math.min(60, Math.round(Number(rawA) || 0)));
+    const safeB = Math.max(0, Math.min(60, Math.round(Number(rawB) || 0)));
     const sb = await getSupabase();
     if (sb) {
-      const { error } = await sb
-        .from('matches')
-        .update({ score_a: safeA, score_b: safeB, completed: true })
-        .eq('id', matchId);
+      const payload = { score_a: safeA, score_b: safeB, completed: true };
+      if (cleanSets) payload.sets = cleanSets;
+      let { error } = await sb.from('matches').update(payload).eq('id', matchId);
+      // Graceful fallback als de sets-kolom nog niet aan Supabase is toegevoegd
+      if (error && cleanSets && /sets/i.test(error.message || '')) {
+        const retry = await sb
+          .from('matches')
+          .update({ score_a: Math.min(30, safeA), score_b: Math.min(30, safeB), completed: true })
+          .eq('id', matchId);
+        error = retry.error;
+      }
       if (error) throw error;
     }
     const m = state.matches.find((x) => x.id === matchId);
     if (m) {
       m.scoreA = safeA;
       m.scoreB = safeB;
+      m.sets = cleanSets;
       m.completed = true;
     }
     if (!sb) saveLocalState(state);

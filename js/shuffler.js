@@ -1,4 +1,7 @@
-// Slimme gebalanceerde dubbel-loter v3 voor 8 spelers (2 courts, 4 duo's)
+// Slimme gebalanceerde loter v4 voor 4, 6 of 8 spelers:
+// - 8 spelers: 2 dubbels (2 courts)
+// - 6 spelers: 1 dubbel (Court 1) + 1 enkel (Court 2)
+// - 4 spelers: 1 dubbel (Court 1)
 // - Voorkomt extreme mismatches (nooit 5+3 tegen 40+30)
 // - Mixt maximaal van week tot week: recente partners én tegenstanders krijgen
 //   zware (aflopende) herhalingsstraf zodat je niet elke week dezelfde teams krijgt.
@@ -26,18 +29,12 @@ function generateAllPairings(items) {
   return results;
 }
 
-/**
- * Berekent een eerlijke maar maximaal afwisselende loting voor exact 8 spelers.
- */
-export function shuffleBalancedMatches(players, recentMatches = [], rng = Math.random) {
-  if (!players || players.length !== 8) {
-    throw new Error('Er zijn exact 8 spelers nodig om 2 wedstrijden van 4 duo’s te loten.');
-  }
-
+function buildHistoryPenalties(recentMatches = []) {
   // Recency-weighted straffen over de laatste 24 wedstrijden (~6-12 weken)
-  // Hoe recenter een duo of tegenstander was, hoe zwaarder de straf tegen herhaling.
+  // Hoe recenter een duo, tegenstander of enkelmatch was, hoe zwaarder de straf tegen herhaling.
   const recentDuoPenalty = new Map();
   const recentOppPenalty = new Map();
+  const recentSinglesPenalty = new Map();
 
   const history = (recentMatches || []).slice(-24);
   const totalHist = history.length;
@@ -47,6 +44,7 @@ export function shuffleBalancedMatches(players, recentMatches = [], rng = Math.r
     const weeksAgo = Math.floor(distanceFromEnd / 2);
     const partnerWeight = weeksAgo === 0 ? 520 : weeksAgo === 1 ? 260 : weeksAgo === 2 ? 140 : 65;
     const oppWeight = weeksAgo === 0 ? 150 : weeksAgo === 1 ? 75 : weeksAgo === 2 ? 40 : 20;
+    const singlesWeight = weeksAgo === 0 ? 180 : weeksAgo === 1 ? 90 : weeksAgo === 2 ? 45 : 20;
 
     const a = m.teamAIds || [];
     const b = m.teamBIds || [];
@@ -58,6 +56,10 @@ export function shuffleBalancedMatches(players, recentMatches = [], rng = Math.r
       const k = pairKey(b[0], b[1]);
       recentDuoPenalty.set(k, (recentDuoPenalty.get(k) || 0) + partnerWeight);
     }
+    if (a.length === 1 && b.length === 1) {
+      recentSinglesPenalty.set(a[0], (recentSinglesPenalty.get(a[0]) || 0) + singlesWeight);
+      recentSinglesPenalty.set(b[0], (recentSinglesPenalty.get(b[0]) || 0) + singlesWeight);
+    }
     for (const pa of a) {
       for (const pb of b) {
         const ok = pairKey(pa, pb);
@@ -66,8 +68,166 @@ export function shuffleBalancedMatches(players, recentMatches = [], rng = Math.r
     }
   });
 
-  const all4DuoPartitions = generateAllPairings(players);
+  return { recentDuoPenalty, recentOppPenalty, recentSinglesPenalty };
+}
+
+function pickWeightedCandidate(candidates, rng) {
+  candidates.sort((a, b) => a.totalCost - b.totalCost);
+
+  // Brede maar veilige kandidatenpool zodat elke klik en elke week echt verse teams oplevert
+  const bestCost = candidates[0].totalCost;
+  const pool = candidates.filter(
+    (c) =>
+      c.totalCost <= bestCost + 110 &&
+      c.maxDiff <= Math.max(22, candidates[0].maxDiff + 4)
+  );
+  const finalPool = pool.length > 0 ? pool : candidates.slice(0, 8);
+
+  const weights = finalPool.map((c) => 1 / (1 + (c.totalCost - bestCost) / 45));
+  const weightSum = weights.reduce((acc, w) => acc + w, 0);
+  let pick = rng() * weightSum;
+  let chosen = finalPool[0];
+  for (let i = 0; i < finalPool.length; i++) {
+    pick -= weights[i];
+    if (pick <= 0) {
+      chosen = finalPool[i];
+      break;
+    }
+  }
+
+  return chosen;
+}
+
+/**
+ * Berekent een eerlijke maar maximaal afwisselende loting voor 4, 6 of 8 spelers.
+ * - 4 spelers: 1 dubbel (Court 1)
+ * - 6 spelers: 1 dubbel (Court 1) + 1 enkel (Court 2)
+ * - 8 spelers: 2 dubbels (Court 1 & 2)
+ */
+export function shuffleBalancedMatches(players, recentMatches = [], rng = Math.random) {
+  const count = players?.length || 0;
+  if (count !== 4 && count !== 6 && count !== 8) {
+    throw new Error('Er zijn 4, 6 of 8 spelers nodig om wedstrijden te loten.');
+  }
+
+  const { recentDuoPenalty, recentOppPenalty, recentSinglesPenalty } =
+    buildHistoryPenalties(recentMatches);
   const candidates = [];
+
+  if (count === 4) {
+    const all2DuoPartitions = generateAllPairings(players);
+    for (const [duoA, duoB] of all2DuoPartitions) {
+      const rA = (duoA[0].points || 0) + (duoA[1].points || 0);
+      const rB = (duoB[0].points || 0) + (duoB[1].points || 0);
+      const diff = Math.abs(rA - rB);
+
+      const extremeMismatchPenalty =
+        Math.min(rA, rB) <= 12 && Math.max(rA, rB) >= 45 ? 100000 : 0;
+      const balanceCost = diff * 8 + (diff > 22 ? (diff - 22) * 80 : 0);
+
+      let repeatPenalty =
+        (recentDuoPenalty.get(pairKey(duoA[0].id, duoA[1].id)) || 0) +
+        (recentDuoPenalty.get(pairKey(duoB[0].id, duoB[1].id)) || 0);
+      for (const pa of duoA) {
+        for (const pb of duoB) {
+          repeatPenalty += recentOppPenalty.get(pairKey(pa.id, pb.id)) || 0;
+        }
+      }
+
+      candidates.push({
+        courts: [
+          {
+            courtNumber: 1,
+            matchType: 'doubles',
+            teamA: duoA,
+            teamB: duoB,
+            teamARating: rA,
+            teamBRating: rB,
+            diff,
+          },
+        ],
+        balanceCost,
+        repeatPenalty,
+        totalCost: balanceCost + extremeMismatchPenalty + repeatPenalty,
+        maxDiff: diff,
+      });
+    }
+
+    return pickWeightedCandidate(candidates, rng);
+  }
+
+  if (count === 6) {
+    for (let i = 0; i < 6; i++) {
+      for (let j = i + 1; j < 6; j++) {
+        const s1 = players[i];
+        const s2 = players[j];
+        const remaining4 = players.filter((_, idx) => idx !== i && idx !== j);
+        const doublesPartitions = generateAllPairings(remaining4);
+
+        const rSA = s1.points || 0;
+        const rSB = s2.points || 0;
+        const diffS = Math.abs(rSA - rSB);
+        const singlesExtreme = Math.min(rSA, rSB) <= 5 && Math.max(rSA, rSB) >= 30;
+
+        for (const [duoA, duoB] of doublesPartitions) {
+          const rDA = (duoA[0].points || 0) + (duoA[1].points || 0);
+          const rDB = (duoB[0].points || 0) + (duoB[1].points || 0);
+          const diffD = Math.abs(rDA - rDB);
+          const doublesExtreme = Math.min(rDA, rDB) <= 12 && Math.max(rDA, rDB) >= 45;
+
+          const maxDiff = Math.max(diffD, diffS);
+          const extremeMismatchPenalty = doublesExtreme || singlesExtreme ? 100000 : 0;
+          const balanceCost =
+            diffD * 8 + diffS * 10 + (maxDiff > 22 ? (maxDiff - 22) * 80 : 0);
+
+          let repeatPenalty =
+            (recentDuoPenalty.get(pairKey(duoA[0].id, duoA[1].id)) || 0) +
+            (recentDuoPenalty.get(pairKey(duoB[0].id, duoB[1].id)) || 0) +
+            (recentOppPenalty.get(pairKey(s1.id, s2.id)) || 0) +
+            (recentSinglesPenalty.get(s1.id) || 0) +
+            (recentSinglesPenalty.get(s2.id) || 0);
+
+          for (const pa of duoA) {
+            for (const pb of duoB) {
+              repeatPenalty += recentOppPenalty.get(pairKey(pa.id, pb.id)) || 0;
+            }
+          }
+
+          candidates.push({
+            courts: [
+              {
+                courtNumber: 1,
+                matchType: 'doubles',
+                teamA: duoA,
+                teamB: duoB,
+                teamARating: rDA,
+                teamBRating: rDB,
+                diff: diffD,
+              },
+              {
+                courtNumber: 2,
+                matchType: 'singles',
+                teamA: [s1],
+                teamB: [s2],
+                teamARating: rSA,
+                teamBRating: rSB,
+                diff: diffS,
+              },
+            ],
+            balanceCost,
+            repeatPenalty,
+            totalCost: balanceCost + extremeMismatchPenalty + repeatPenalty,
+            maxDiff,
+          });
+        }
+      }
+    }
+
+    return pickWeightedCandidate(candidates, rng);
+  }
+
+  // Standaard: 8 spelers (2 dubbels)
+  const all4DuoPartitions = generateAllPairings(players);
 
   const courtSplits = [
     [[0, 1], [2, 3]],
@@ -125,6 +285,7 @@ export function shuffleBalancedMatches(players, recentMatches = [], rng = Math.r
 
       const c1 = {
         courtNumber: 1,
+        matchType: 'doubles',
         teamA: duos[a1],
         teamB: duos[b1],
         teamARating: rA1,
@@ -133,6 +294,7 @@ export function shuffleBalancedMatches(players, recentMatches = [], rng = Math.r
       };
       const c2 = {
         courtNumber: 2,
+        matchType: 'doubles',
         teamA: duos[a2],
         teamB: duos[b2],
         teamARating: rA2,
@@ -155,30 +317,7 @@ export function shuffleBalancedMatches(players, recentMatches = [], rng = Math.r
     }
   }
 
-  candidates.sort((a, b) => a.totalCost - b.totalCost);
-
-  // Brede maar veilige kandidatenpool zodat elke klik en elke week echt verse teams oplevert
-  const bestCost = candidates[0].totalCost;
-  const pool = candidates.filter(
-    (c) =>
-      c.totalCost <= bestCost + 110 &&
-      c.maxDiff <= Math.max(22, candidates[0].maxDiff + 4)
-  );
-  const finalPool = pool.length > 0 ? pool : candidates.slice(0, 8);
-
-  const weights = finalPool.map((c) => 1 / (1 + (c.totalCost - bestCost) / 45));
-  const weightSum = weights.reduce((acc, w) => acc + w, 0);
-  let pick = rng() * weightSum;
-  let chosen = finalPool[0];
-  for (let i = 0; i < finalPool.length; i++) {
-    pick -= weights[i];
-    if (pick <= 0) {
-      chosen = finalPool[i];
-      break;
-    }
-  }
-
-  return chosen;
+  return pickWeightedCandidate(candidates, rng);
 }
 
 export function swapPlayersInRound(roundMatches, playerId1, playerId2, playersMap) {

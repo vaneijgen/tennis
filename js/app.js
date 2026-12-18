@@ -20,6 +20,12 @@ import {
 } from './fantasy.js';
 import { formatDrawForWhatsApp, formatRecapForWhatsApp } from './share.js';
 import {
+  evaluateMatchScore,
+  formatMatchScore,
+  getMatchSets,
+  isCompletedSet,
+} from './matchScore.js';
+import {
   getBalanceBadge,
   shuffleBalancedMatches,
   swapPlayersInRound,
@@ -46,6 +52,13 @@ const ICONS = {
   refresh: `<svg class="icon" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>`,
   share: `<svg class="icon" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>`,
   swap: `<svg class="icon" viewBox="0 0 24 24"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>`,
+};
+
+const ICONS_FILLED = {
+  calendar: `<svg class="icon icon-filled" viewBox="0 0 24 24"><path d="M16 2v4M8 2v4" fill="none" stroke="currentColor" stroke-width="2.1"/><rect x="3" y="4" width="18" height="18" rx="2.5" fill="currentColor" stroke="currentColor" stroke-width="1.4"/><path d="M3 10h18" stroke="#fff" stroke-width="1.8"/><circle cx="8.5" cy="14.5" r="1.2" fill="#fff" stroke="none"/><circle cx="12" cy="14.5" r="1.2" fill="#fff" stroke="none"/><circle cx="15.5" cy="14.5" r="1.2" fill="#fff" stroke="none"/><circle cx="8.5" cy="18" r="1.2" fill="#fff" stroke="none"/><circle cx="12" cy="18" r="1.2" fill="#fff" stroke="none"/></svg>`,
+  trophy: `<svg class="icon icon-filled" viewBox="0 0 24 24"><path d="M6 9H4a2 2 0 0 1-2-2V5h4M18 9h2a2 2 0 0 0 2-2V5h-4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M6 4h12v6a6 6 0 0 1-12 0V4z" fill="currentColor" stroke="currentColor" stroke-width="1.5"/><path d="M12 16v4M8 20h8" fill="none" stroke="currentColor" stroke-width="2.2"/></svg>`,
+  chart: `<svg class="icon icon-filled" viewBox="0 0 24 24"><rect x="4" y="12" width="4.2" height="9" rx="1.2" fill="currentColor" stroke="none"/><rect x="9.9" y="4" width="4.2" height="17" rx="1.2" fill="currentColor" stroke="none"/><rect x="15.8" y="9" width="4.2" height="12" rx="1.2" fill="currentColor" stroke="none"/></svg>`,
+  star: `<svg class="icon icon-filled" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" fill="currentColor" stroke="currentColor" stroke-width="1.6"/></svg>`,
 };
 
 // ============================================================
@@ -449,19 +462,19 @@ function render() {
       <nav class="bottom-nav" aria-label="Hoofdnavigatie">
         <div class="bottom-nav-inner">
           <button class="nav-btn ${ui.activeTab === 'woensdag' ? 'active' : ''}" data-tab="woensdag" ${ui.activeTab === 'woensdag' ? 'aria-current="page"' : ''}>
-            ${ICONS.calendar}
+            ${ui.activeTab === 'woensdag' ? ICONS_FILLED.calendar : ICONS.calendar}
             <span>Woensdag</span>
           </button>
           <button class="nav-btn ${ui.activeTab === 'fantasy' ? 'active' : ''}" data-tab="fantasy" ${ui.activeTab === 'fantasy' ? 'aria-current="page"' : ''}>
-            ${ICONS.trophy}
+            ${ui.activeTab === 'fantasy' ? ICONS_FILLED.trophy : ICONS.trophy}
             <span>Fantasy</span>
           </button>
           <button class="nav-btn ${ui.activeTab === 'stand' ? 'active' : ''}" data-tab="stand" ${ui.activeTab === 'stand' ? 'aria-current="page"' : ''}>
-            ${ICONS.chart}
+            ${ui.activeTab === 'stand' ? ICONS_FILLED.chart : ICONS.chart}
             <span>Stand</span>
           </button>
           <button class="nav-btn ${ui.activeTab === 'stats' ? 'active' : ''}" data-tab="stats" ${ui.activeTab === 'stats' ? 'aria-current="page"' : ''}>
-            ${ICONS.star}
+            ${ui.activeTab === 'stats' ? ICONS_FILLED.star : ICONS.star}
             <span>Stats</span>
           </button>
         </div>
@@ -677,6 +690,7 @@ function renderWoensdagTab() {
   const rsvpMap = md?.rsvp || {};
   const myStatus = rsvpMap[user.id] || (md?.attendingPlayerIds.includes(user.id) ? 'yes' : null);
   const attendingCount = md ? md.attendingPlayerIds.length : 0;
+  const canShuffle = [4, 6, 8].includes(attendingCount);
   const absentNames = corePlayers
     .filter((p) => rsvpMap[p.id] === 'no')
     .map((p) => p.shortName);
@@ -716,8 +730,14 @@ function renderWoensdagTab() {
             <div class="section-label">Aanwezigheid</div>
             <h2 class="card-title">${attendingCount} van 8 spelers bevestigd</h2>
           </div>
-          <span class="tag ${attendingCount === 8 ? 'tag-green' : 'tag-neutral'}">
-            ${attendingCount === 8 ? 'Compleet' : `Nog ${8 - attendingCount} nodig`}
+          <span class="tag ${canShuffle ? 'tag-green' : 'tag-neutral'}">
+            ${attendingCount === 8
+              ? 'Compleet'
+              : attendingCount === 6
+                ? '6/8 · dubbel + enkel'
+                : attendingCount === 4
+                  ? '4/8 · 1 dubbel'
+                  : `Nog ${8 - attendingCount} nodig`}
           </span>
         </div>
 
@@ -764,11 +784,19 @@ function renderWoensdagTab() {
           <p class="muted" style="margin:6px 0 0;">
             ${attendingCount === 8
               ? 'Alle 8 spelers zijn bevestigd.'
-              : `De loting start automatisch zodra er 8 spelers op Aanwezig staan (nu ${attendingCount}/8).`}
+              : attendingCount === 6
+                ? 'Met 6 aanwezige spelers kan je 2 wedstrijden voorstellen (1 dubbel en 1 enkel).'
+                : attendingCount === 4
+                  ? 'Met 4 aanwezige spelers kan je 1 dubbelwedstrijd voorstellen.'
+                  : `De loting start automatisch bij 8 spelers (nu ${attendingCount}/8). Bij 4 of 6 spelers kan je ook handmatig een voorstel maken.`}
           </p>
-          ${attendingCount === 8 ? `
+          ${canShuffle ? `
             <button class="btn btn-clay" style="margin-top:14px;" id="btn-shuffle-round-1">
-              Loting starten
+              ${attendingCount === 8
+                ? 'Loting starten'
+                : attendingCount === 6
+                  ? 'Stel dubbel & enkel voor'
+                  : 'Stel 1 dubbel voor'}
             </button>
           ` : ''}
         </section>
@@ -787,7 +815,7 @@ function renderWoensdagTab() {
                   <button class="btn ${isSwapMode ? 'btn-clay' : 'btn-outline'} btn-sm" data-toggle-swap="${roundNum}">
                     ${ICONS.swap} ${isSwapMode ? 'Klaar' : 'Wissel'}
                   </button>
-                  <button class="btn btn-outline btn-sm" data-reshuffle-round="${roundNum}" ${attendingCount !== 8 ? 'disabled' : ''}>
+                  <button class="btn btn-outline btn-sm" data-reshuffle-round="${roundNum}" ${!canShuffle ? 'disabled' : ''}>
                     Herloot
                   </button>
                 </div>
@@ -805,7 +833,7 @@ function renderWoensdagTab() {
         }).join('')}
 
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button class="btn btn-outline btn-sm" id="btn-shuffle-next-round" ${attendingCount !== 8 ? 'disabled' : ''}>
+          <button class="btn btn-outline btn-sm" id="btn-shuffle-next-round" ${!canShuffle ? 'disabled' : ''}>
             + Ronde ${rounds[rounds.length - 1] + 1}
           </button>
           <button class="btn btn-green btn-sm" style="margin-left:auto;" id="btn-share-draw">
@@ -872,12 +900,18 @@ function renderWoensdagTab() {
 function renderCourtCard(m, playersMap, isSwapMode = false) {
   const teamA = (m.teamAIds || []).map((id) => playersMap.get(id)).filter(Boolean);
   const teamB = (m.teamBIds || []).map((id) => playersMap.get(id)).filter(Boolean);
+  const isSingles = teamA.length === 1 && teamB.length === 1;
+  const typeLabel = isSingles ? 'Enkel' : 'Dubbel';
   const diff = Math.abs((m.teamARating || 0) - (m.teamBRating || 0));
   const bal = getBalanceBadge(diff);
-  const courtTitle = m.courtNumber === 1 ? 'Court 1 · Philippe-Chatrier' : 'Court 2 · Suzanne-Lenglen';
+  const courtTitle =
+    m.courtNumber === 1
+      ? `Court 1 · ${typeLabel} · Philippe-Chatrier`
+      : `Court 2 · ${typeLabel} · Suzanne-Lenglen`;
 
-  const aWon = m.completed && m.scoreA > m.scoreB;
-  const bWon = m.completed && m.scoreB > m.scoreA;
+  const scoreEval = m.completed ? evaluateMatchScore(m) : null;
+  const aWon = Boolean(scoreEval?.aWon);
+  const bWon = Boolean(scoreEval?.bWon);
 
   const renderPlayerRow = (p) => {
     const selected = isSwapMode && ui.swapFirstPlayerId === p.id;
@@ -909,21 +943,23 @@ function renderCourtCard(m, playersMap, isSwapMode = false) {
           <div class="court-team ${aWon ? 'winner' : ''}">
             ${teamA.map(renderPlayerRow).join('')}
             <div class="court-team-total">
-              <span>Duo A</span>
+              <span>${isSingles ? 'Speler A' : 'Duo A'}</span>
               <span>${m.teamARating} ptn</span>
             </div>
           </div>
 
           <div class="court-vs">
             ${m.completed
-              ? `<div class="score-pill">${m.scoreA} – ${m.scoreB}</div>`
+              ? scoreEval.sets.length > 1
+                ? `<div class="score-pill score-pill-multi">${scoreEval.sets.map((s) => `<span>${s.a}–${s.b}</span>`).join('')}</div>`
+                : `<div class="score-pill">${scoreEval.sets[0].a} – ${scoreEval.sets[0].b}</div>`
               : `<div class="vs-pill">VS</div>`}
           </div>
 
           <div class="court-team ${bWon ? 'winner' : ''}">
             ${teamB.map(renderPlayerRow).join('')}
             <div class="court-team-total">
-              <span>Duo B</span>
+              <span>${isSingles ? 'Speler B' : 'Duo B'}</span>
               <span>${m.teamBRating} ptn</span>
             </div>
           </div>
@@ -959,6 +995,9 @@ function renderFantasyTab() {
   const validation = validateFantasyPick(ui.draftPickedIds, ui.draftCaptainId, playersMap);
 
   const user = getCurrentUser();
+  const hasDraftConfidence = Boolean(
+    user && ui.draftCaptainId === user.id && ui.draftPickedIds.includes(user.id)
+  );
   const hasSavedMyPick = ui.state.fantasyPicks.some(
     (fp) => fp.matchdayId === md.id && fp.managerId === user?.id
   );
@@ -1013,6 +1052,11 @@ function renderFantasyTab() {
             ? `Nog ${remaining} ptn over · Tik op C voor je kapitein (2x punten)`
             : `Je zit ${Math.abs(remaining)} ptn boven het budget`}
         </div>
+        ${hasDraftConfidence ? `
+          <div style="font-size:12px;margin-top:4px;font-weight:600;color:#FDE68A;">
+            💪 Confidence Booster actief: +${FANTASY_RULES.CONFIDENCE_BOOSTER_BONUS} extra ptn als je speelt!
+          </div>
+        ` : ''}
       </div>
 
       <div class="fantasy-list">
@@ -1106,6 +1150,9 @@ function renderFantasyTab() {
                       </span>
                     `;
                   }).join('')}
+                  ${score.confidenceBoosterPoints > 0 ? `
+                    <span class="tag tag-gold">💪 Confidence +${score.confidenceBoosterPoints}</span>
+                  ` : ''}
                 </div>
                 <details class="breakdown-details">
                   <summary>Bekijk puntendetails</summary>
@@ -1117,6 +1164,9 @@ function renderFantasyTab() {
                         .join(', ');
                       return `<div><strong>${escapeHtml(p?.shortName || d.playerId)}${d.isCaptain ? ' (2x)' : ''}:</strong> ${escapeHtml(parts || '0 pt')}</div>`;
                     }).join('')}
+                    ${score.confidenceBoosterPoints > 0 ? `
+                      <div><strong>💪 Confidence Booster:</strong> +${score.confidenceBoosterPoints} pt (jezelf als kapitein)</div>
+                    ` : ''}
                   </div>
                 </details>
               </div>
@@ -1131,11 +1181,13 @@ function renderFantasyTab() {
         <span>Gespeeld</span><strong>+${FANTASY_RULES.PLAYED}</strong>
         <span>Gewonnen match</span><strong>+${FANTASY_RULES.WIN}</strong>
         <span>Gelijkspel</span><strong>+${FANTASY_RULES.DRAW}</strong>
+        <span>Per gewonnen set</span><strong>+${FANTASY_RULES.PER_SET_WON}</strong>
         <span>Per gewonnen game</span><strong>+${FANTASY_RULES.PER_GAME_WON}</strong>
         <span>Bagel (6-0)</span><strong>+${FANTASY_RULES.BAGEL_BONUS}</strong>
         <span>Reuzendoder (≥10 ptn verschil)</span><strong>+${FANTASY_RULES.GIANT_KILLER_BONUS}</strong>
         <span>Kapitein (C)</span><strong>2x punten</strong>
-        <span>Grappige awards</span><strong>-1 tot +3</strong>
+        <span>Confidence Booster (jezelf als C)</span><strong>+${FANTASY_RULES.CONFIDENCE_BOOSTER_BONUS}</strong>
+        <span>Grappige awards</span><strong>-2 tot +3</strong>
       </div>
     </section>
   `;
@@ -1174,6 +1226,7 @@ function renderStandTab() {
               <th>#</th>
               <th>Speler</th>
               <th style="text-align:center;">W-G-V</th>
+              <th style="text-align:center;">Sets</th>
               <th style="text-align:right;">Win%</th>
               <th style="text-align:right;">Saldo</th>
             </tr>
@@ -1192,6 +1245,7 @@ function renderStandTab() {
                   </div>
                 </td>
                 <td style="text-align:center;">${st.wins}-${st.draws}-${st.losses}</td>
+                <td style="text-align:center;" class="muted">${st.setsWon}-${st.setsLost}</td>
                 <td style="text-align:right;font-weight:600;color:var(--rg-green);">${st.winPct}%</td>
                 <td style="text-align:right;" class="muted">${st.gameDiff > 0 ? `+${st.gameDiff}` : st.gameDiff}</td>
               </tr>
@@ -1296,6 +1350,7 @@ function renderStatsTab() {
               <span class="tag tag-green">${st.winPct}%</span>
             </div>
             <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:8px;font-size:12px;color:var(--rg-muted);">
+              <span>Sets: <strong>${st.setsWon}–${st.setsLost}</strong></span>
               <span>Beste partner: <strong>${st.bestPartner ? `${escapeHtml(st.bestPartner.player.shortName)} (${st.bestPartner.wins}/${st.bestPartner.played})` : '—'}</strong></span>
               <span>Reeks: <strong>${st.bestStreak}</strong></span>
               <span>Reuzendoder: <strong>${st.giantKillerWins}x</strong></span>
@@ -1319,6 +1374,15 @@ function renderModal() {
     if (!m) return '';
     const namesA = m.teamAIds.map((id) => playersMap.get(id)?.shortName).join(' & ');
     const namesB = m.teamBIds.map((id) => playersMap.get(id)?.shortName).join(' & ');
+    const sets = payload.sets || [{ a: 6, b: 4 }];
+    const activeIdx = Math.min(payload.activeSetIdx ?? 0, sets.length - 1);
+    const previewSets = sets.filter((s, idx) => idx === 0 || s.a > 0 || s.b > 0);
+    const preview = evaluateMatchScore({ sets: previewSets });
+    const outcomeLabel = preview.aWon
+      ? `Winnaar: ${namesA}`
+      : preview.bWon
+        ? `Winnaar: ${namesB}`
+        : 'Gelijkspel';
 
     return `
       <div class="modal-backdrop" id="modal-backdrop">
@@ -1326,33 +1390,72 @@ function renderModal() {
           <div class="section-label">Court ${m.courtNumber}</div>
           <h2 class="card-title" id="modal-title-score" style="margin-top:2px;">Uitslag invullen</h2>
 
-          <div class="preset-row" aria-label="Snelle scores">
-            ${[[6, 4], [6, 3], [6, 2], [6, 0], [7, 5], [4, 6], [3, 6]].map(([a, b]) => `
+          <div class="score-teams-header">
+            <span style="color:var(--rg-green);">${escapeHtml(namesA)}</span>
+            <span class="muted">vs</span>
+            <span style="color:var(--rg-clay-dark);text-align:right;">${escapeHtml(namesB)}</span>
+          </div>
+
+          <div class="set-editor-list">
+            ${sets.map((s, idx) => {
+              const done = isCompletedSet(s.a, s.b);
+              const isActive = idx === activeIdx;
+              return `
+                <div class="set-editor-row ${isActive ? 'active' : ''}" data-select-set="${idx}">
+                  <div class="set-editor-top">
+                    <div style="display:flex;align-items:center;gap:6px;">
+                      <strong style="font-size:13px;">Set ${idx + 1}</strong>
+                      ${done
+                        ? `<span class="tag tag-green" style="font-size:10px;padding:1px 6px;">Afgewerkt</span>`
+                        : s.a + s.b > 0
+                          ? `<span class="tag tag-neutral" style="font-size:10px;padding:1px 6px;">Onafgewerkt</span>`
+                          : ''}
+                    </div>
+                    ${idx > 0 ? `<button class="btn-ghost" data-remove-set="${idx}" aria-label="Verwijder set ${idx + 1}" style="padding:2px 6px;font-size:13px;">✕</button>` : ''}
+                  </div>
+                  <div class="score-stepper-grid" style="margin:8px 0 0;">
+                    <div class="stepper-box" style="padding:8px;">
+                      <div class="stepper-controls" style="margin-top:0;">
+                        <button class="stepper-btn" data-step-score="a" data-set-idx="${idx}" data-delta="-1" aria-label="Set ${idx + 1} score A verlagen">−</button>
+                        <span class="stepper-val">${s.a}</span>
+                        <button class="stepper-btn" data-step-score="a" data-set-idx="${idx}" data-delta="1" aria-label="Set ${idx + 1} score A verhogen">+</button>
+                      </div>
+                    </div>
+                    <div class="muted" style="font-weight:700;">–</div>
+                    <div class="stepper-box" style="padding:8px;">
+                      <div class="stepper-controls" style="margin-top:0;">
+                        <button class="stepper-btn" data-step-score="b" data-set-idx="${idx}" data-delta="-1" aria-label="Set ${idx + 1} score B verlagen">−</button>
+                        <span class="stepper-val">${s.b}</span>
+                        <button class="stepper-btn" data-step-score="b" data-set-idx="${idx}" data-delta="1" aria-label="Set ${idx + 1} score B verhogen">+</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+
+          <div class="muted" style="font-size:11px;text-align:center;margin-top:10px;">
+            Snelle score voor Set ${activeIdx + 1}
+          </div>
+          <div class="preset-row" aria-label="Snelle scores" style="margin-top:6px;">
+            ${[[6, 4], [6, 3], [6, 2], [6, 0], [7, 5], [7, 6], [4, 6], [3, 6]].map(([a, b]) => `
               <button class="preset-btn" data-preset-score="${a}-${b}">${a}–${b}</button>
             `).join('')}
           </div>
 
-          <div class="score-stepper-grid">
-            <div class="stepper-box">
-              <div style="font-weight:700;font-size:13px;color:var(--rg-green);">${escapeHtml(namesA)}</div>
-              <div class="stepper-controls">
-                <button class="stepper-btn" data-step-score="a" data-delta="-1" aria-label="Score Duo A verlagen">−</button>
-                <span class="stepper-val" id="score-val-a">${payload.scoreA}</span>
-                <button class="stepper-btn" data-step-score="a" data-delta="1" aria-label="Score Duo A verhogen">+</button>
-              </div>
-            </div>
-            <div class="muted" style="font-weight:700;">–</div>
-            <div class="stepper-box">
-              <div style="font-weight:700;font-size:13px;color:var(--rg-clay-dark);">${escapeHtml(namesB)}</div>
-              <div class="stepper-controls">
-                <button class="stepper-btn" data-step-score="b" data-delta="-1" aria-label="Score Duo B verlagen">−</button>
-                <span class="stepper-val" id="score-val-b">${payload.scoreB}</span>
-                <button class="stepper-btn" data-step-score="b" data-delta="1" aria-label="Score Duo B verhogen">+</button>
-              </div>
-            </div>
+          ${sets.length < 3 ? `
+            <button class="btn btn-outline btn-sm btn-block" id="btn-add-set" style="margin-top:10px;">
+              + Set ${sets.length + 1} toevoegen (optioneel)
+            </button>
+          ` : ''}
+
+          <div class="score-summary-bar">
+            <div><strong>${formatMatchScore({ sets: previewSets }, ', ')}</strong> · ${preview.gamesA}–${preview.gamesB} games · ${preview.setsWonA}–${preview.setsWonB} sets</div>
+            <div style="color:var(--rg-green);font-weight:700;margin-top:2px;">${escapeHtml(outcomeLabel)}</div>
           </div>
 
-          <div style="display:flex;gap:8px;">
+          <div style="display:flex;gap:8px;margin-top:12px;">
             <button class="btn btn-outline" style="flex:1;" id="btn-close-modal">Annuleer</button>
             <button class="btn btn-clay" style="flex:2;" id="btn-confirm-score">Opslaan</button>
           </div>
@@ -1388,7 +1491,7 @@ function renderModal() {
           </div>
           <div class="form-field">
             <label for="award-note-input">Toelichting (optioneel)</label>
-            <input type="text" id="award-note-input" maxlength="140" placeholder="bv. 3 ballen over het hek" />
+            <input type="text" id="award-note-input" maxlength="140" placeholder="bv. dubbele fout op matchpunt" />
           </div>
           <div style="display:flex;gap:8px;">
             <button class="btn btn-outline" style="flex:1;" id="btn-close-modal">Annuleer</button>
@@ -1658,8 +1761,9 @@ function bindAppEvents() {
   async function runShuffle(roundNumber) {
     await withAction(async () => {
       const md = getSelectedMatchday();
-      if (!md || md.attendingPlayerIds.length !== 8) {
-        showToast('Er zijn exact 8 aanwezige spelers nodig.');
+      const count = md?.attendingPlayerIds?.length || 0;
+      if (!md || ![4, 6, 8].includes(count)) {
+        showToast('Er zijn 4, 6 of 8 aanwezige spelers nodig om te loten.');
         return;
       }
       const playersMap = getPlayersMap();
@@ -1683,7 +1787,9 @@ function bindAppEvents() {
       await store.replaceRoundMatches(ui.state, md.id, roundNumber, newMatches);
       ui.swapRoundNumber = null;
       ui.swapFirstPlayerId = null;
-      showToast(`Ronde ${roundNumber} geloot.`);
+      const modeSuffix =
+        count === 4 ? ' (1 dubbel)' : count === 6 ? ' (1 dubbel + 1 enkel)' : '';
+      showToast(`Ronde ${roundNumber} geloot${modeSuffix}.`);
       render();
     });
   }
@@ -1778,9 +1884,12 @@ function bindAppEvents() {
     btn.addEventListener('click', () => {
       const m = ui.state.matches.find((x) => x.id === btn.dataset.editScore);
       if (!m) return;
+      const initialSets = m.completed
+        ? getMatchSets(m).map((s) => ({ ...s }))
+        : [{ a: 6, b: 4 }];
       ui.modal = {
         type: 'score',
-        payload: { matchId: m.id, scoreA: m.scoreA ?? 6, scoreB: m.scoreB ?? 4 },
+        payload: { matchId: m.id, sets: initialSets, activeSetIdx: initialSets.length - 1 },
       };
       render();
     });
@@ -1869,23 +1978,58 @@ function bindAppEvents() {
     }
   });
 
+  document.querySelectorAll('[data-select-set]').forEach((el) => {
+    el.addEventListener('click', (e) => {
+      if (e.target.closest('button')) return;
+      ui.modal.payload.activeSetIdx = Number(el.dataset.selectSet);
+      render();
+    });
+  });
+
+  document.getElementById('btn-add-set')?.addEventListener('click', () => {
+    const sets = ui.modal.payload.sets;
+    if (sets.length >= 3) return;
+    sets.push({ a: 0, b: 0 });
+    ui.modal.payload.activeSetIdx = sets.length - 1;
+    render();
+  });
+
+  document.querySelectorAll('[data-remove-set]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const idx = Number(btn.dataset.removeSet);
+      const sets = ui.modal.payload.sets;
+      if (idx > 0 && idx < sets.length) {
+        sets.splice(idx, 1);
+        ui.modal.payload.activeSetIdx = Math.min(ui.modal.payload.activeSetIdx, sets.length - 1);
+        render();
+      }
+    });
+  });
+
   document.querySelectorAll('[data-preset-score]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const [a, b] = btn.dataset.presetScore.split('-').map(Number);
-      ui.modal.payload.scoreA = a;
-      ui.modal.payload.scoreB = b;
+      const sets = ui.modal.payload.sets;
+      const idx = Math.min(ui.modal.payload.activeSetIdx ?? 0, sets.length - 1);
+      sets[idx] = { a, b };
       render();
     });
   });
 
   document.querySelectorAll('[data-step-score]').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
       const side = btn.dataset.stepScore;
+      const idx = Number(btn.dataset.setIdx ?? 0);
       const delta = Number(btn.dataset.delta);
+      const sets = ui.modal.payload.sets;
+      if (!sets[idx]) return;
+      ui.modal.payload.activeSetIdx = idx;
       if (side === 'a') {
-        ui.modal.payload.scoreA = Math.max(0, Math.min(20, ui.modal.payload.scoreA + delta));
+        sets[idx].a = Math.max(0, Math.min(20, sets[idx].a + delta));
       } else {
-        ui.modal.payload.scoreB = Math.max(0, Math.min(20, ui.modal.payload.scoreB + delta));
+        sets[idx].b = Math.max(0, Math.min(20, sets[idx].b + delta));
       }
       render();
     });
@@ -1893,22 +2037,26 @@ function bindAppEvents() {
 
   document.getElementById('btn-confirm-score')?.addEventListener('click', () =>
     withAction(async () => {
-      const { matchId, scoreA, scoreB } = ui.modal.payload;
-      await store.saveMatchScore(ui.state, matchId, scoreA, scoreB);
+      const { matchId, sets } = ui.modal.payload;
+      // Verwijder eventuele lege (0-0) extra sets aan het einde
+      const finalSets = sets.filter((s, idx) => idx === 0 || s.a > 0 || s.b > 0);
+      const evalRes = evaluateMatchScore({ sets: finalSets });
+      await store.saveMatchScore(ui.state, matchId, evalRes.gamesA, evalRes.gamesB, finalSets);
       ui.modal = null;
 
+      const scoreText = formatMatchScore({ sets: finalSets }, ', ');
       // Controleer of alle wedstrijden van deze woensdag een uitslag hebben -> open volgende woensdag!
       const md = getSelectedMatchday();
       const dayMatches = md ? ui.state.matches.filter((m) => m.matchdayId === md.id) : [];
-      if (md && dayMatches.length >= 2 && dayMatches.every((m) => m.completed)) {
+      if (md && dayMatches.length >= 1 && dayMatches.every((m) => m.completed)) {
         if (md.status !== 'completed') {
           md.status = 'completed';
           await store.saveMatchday(ui.state, md);
         }
         await ensureNextWednesdayOpen(md.date);
-        showToast(`Score opgeslagen (${scoreA} – ${scoreB}). Volgende woensdag staat open!`);
+        showToast(`Score opgeslagen (${scoreText}). Volgende woensdag staat open!`);
       } else {
-        showToast(`Score opgeslagen (${scoreA} – ${scoreB}).`);
+        showToast(`Score opgeslagen (${scoreText}).`);
       }
       render();
     })

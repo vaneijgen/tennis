@@ -1,6 +1,7 @@
 // Fantasy Engine v2 (Premier League Fantasy + Data Analyst / AI-Scout)
 import { CONFIG } from './config.js';
 import { FANTASY_RULES, FUNNY_AWARDS } from './data/defaultData.js';
+import { evaluateMatchScore } from './matchScore.js';
 
 const AWARD_BY_KEY = new Map(FUNNY_AWARDS.map((a) => [a.key, a]));
 
@@ -112,16 +113,11 @@ export function calculateMatchdayPlayerScores(matchdayId, matches, awards) {
   const playedSet = new Set();
 
   for (const m of dayMatches) {
-    const scoreA = Number(m.scoreA ?? 0);
-    const scoreB = Number(m.scoreB ?? 0);
+    const res = evaluateMatchScore(m);
     const teamA = m.teamAIds || [];
     const teamB = m.teamBIds || [];
     const ratingA = Number(m.teamARating ?? 0);
     const ratingB = Number(m.teamBRating ?? 0);
-
-    const aWon = scoreA > scoreB;
-    const bWon = scoreB > scoreA;
-    const isDraw = scoreA === scoreB;
 
     for (const pid of [...teamA, ...teamB]) {
       if (!playedSet.has(pid)) {
@@ -131,36 +127,58 @@ export function calculateMatchdayPlayerScores(matchdayId, matches, awards) {
     }
 
     for (const pid of teamA) {
-      if (aWon) {
+      if (res.aWon) {
         addEntry(pid, `Winst (Court ${m.courtNumber})`, FANTASY_RULES.WIN);
-        if (scoreB === 0 && scoreA >= 6) {
-          addEntry(pid, 'Bagel uitgedeeld 🥯', FANTASY_RULES.BAGEL_BONUS);
-        }
         if (ratingB - ratingA >= FANTASY_RULES.GIANT_KILLER_THRESHOLD) {
           addEntry(pid, 'Reuzendoder ⚔️', FANTASY_RULES.GIANT_KILLER_BONUS);
         }
-      } else if (isDraw) {
+      } else if (res.isDraw) {
         addEntry(pid, `Gelijkspel (Court ${m.courtNumber})`, FANTASY_RULES.DRAW);
       }
-      if (scoreA > 0) {
-        addEntry(pid, `${scoreA} games gewonnen`, scoreA * FANTASY_RULES.PER_GAME_WON);
+      if (res.setsWonA > 0) {
+        addEntry(
+          pid,
+          `${res.setsWonA} ${res.setsWonA === 1 ? 'set' : 'sets'} gewonnen`,
+          res.setsWonA * FANTASY_RULES.PER_SET_WON
+        );
+      }
+      if (res.bagelsA > 0) {
+        addEntry(
+          pid,
+          res.bagelsA > 1 ? `${res.bagelsA}x Bagel uitgedeeld 🥯` : 'Bagel uitgedeeld 🥯',
+          res.bagelsA * FANTASY_RULES.BAGEL_BONUS
+        );
+      }
+      if (res.gamesA > 0) {
+        addEntry(pid, `${res.gamesA} games gewonnen`, res.gamesA * FANTASY_RULES.PER_GAME_WON);
       }
     }
 
     for (const pid of teamB) {
-      if (bWon) {
+      if (res.bWon) {
         addEntry(pid, `Winst (Court ${m.courtNumber})`, FANTASY_RULES.WIN);
-        if (scoreA === 0 && scoreB >= 6) {
-          addEntry(pid, 'Bagel uitgedeeld 🥯', FANTASY_RULES.BAGEL_BONUS);
-        }
         if (ratingA - ratingB >= FANTASY_RULES.GIANT_KILLER_THRESHOLD) {
           addEntry(pid, 'Reuzendoder ⚔️', FANTASY_RULES.GIANT_KILLER_BONUS);
         }
-      } else if (isDraw) {
+      } else if (res.isDraw) {
         addEntry(pid, `Gelijkspel (Court ${m.courtNumber})`, FANTASY_RULES.DRAW);
       }
-      if (scoreB > 0) {
-        addEntry(pid, `${scoreB} games gewonnen`, scoreB * FANTASY_RULES.PER_GAME_WON);
+      if (res.setsWonB > 0) {
+        addEntry(
+          pid,
+          `${res.setsWonB} ${res.setsWonB === 1 ? 'set' : 'sets'} gewonnen`,
+          res.setsWonB * FANTASY_RULES.PER_SET_WON
+        );
+      }
+      if (res.bagelsB > 0) {
+        addEntry(
+          pid,
+          res.bagelsB > 1 ? `${res.bagelsB}x Bagel uitgedeeld 🥯` : 'Bagel uitgedeeld 🥯',
+          res.bagelsB * FANTASY_RULES.BAGEL_BONUS
+        );
+      }
+      if (res.gamesB > 0) {
+        addEntry(pid, `${res.gamesB} games gewonnen`, res.gamesB * FANTASY_RULES.PER_GAME_WON);
       }
     }
   }
@@ -177,7 +195,7 @@ export function calculateMatchdayPlayerScores(matchdayId, matches, awards) {
 }
 
 export function calculateManagerMatchdayScore(pick, playerScoresMap) {
-  if (!pick) return { total: 0, playerDetails: [] };
+  if (!pick) return { total: 0, playerDetails: [], confidenceBoosterPoints: 0 };
 
   let total = 0;
   const playerDetails = (pick.pickedPlayerIds || []).map((pid) => {
@@ -193,7 +211,19 @@ export function calculateManagerMatchdayScore(pick, playerScoresMap) {
     };
   });
 
-  return { total, playerDetails };
+  // Confidence Booster: extra punten als je op jezelf stemt incl. kapitein (en meespeelt)
+  const hasConfidenceBooster = Boolean(
+    pick.managerId &&
+      pick.captainId === pick.managerId &&
+      (pick.pickedPlayerIds || []).includes(pick.managerId) &&
+      playerScoresMap.has(pick.managerId)
+  );
+  const confidenceBoosterPoints = hasConfidenceBooster
+    ? FANTASY_RULES.CONFIDENCE_BOOSTER_BONUS
+    : 0;
+  total += confidenceBoosterPoints;
+
+  return { total, playerDetails, confidenceBoosterPoints };
 }
 
 export function buildFantasyLeaderboard(players, matchdays, matches, fantasyPicks, awards) {

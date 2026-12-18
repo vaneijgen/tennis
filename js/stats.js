@@ -1,5 +1,6 @@
 // Standaard tennisstatistieken + grappige statistieken
 import { FANTASY_RULES, FUNNY_AWARDS } from './data/defaultData.js';
+import { evaluateMatchScore } from './matchScore.js';
 
 export function computePlayerStats(players, matches, fantasyPicks, awards) {
   const byId = new Map();
@@ -11,6 +12,8 @@ export function computePlayerStats(players, matches, fantasyPicks, awards) {
       wins: 0,
       draws: 0,
       losses: 0,
+      setsWon: 0,
+      setsLost: 0,
       gamesWon: 0,
       gamesLost: 0,
       bagelsGiven: 0,
@@ -33,56 +36,67 @@ export function computePlayerStats(players, matches, fantasyPicks, awards) {
   const playerLostMatchday = new Set(); // `${matchdayId}|${playerId}`
 
   for (const m of completedMatches) {
-    const scoreA = Number(m.scoreA ?? 0);
-    const scoreB = Number(m.scoreB ?? 0);
+    const res = evaluateMatchScore(m);
     const ratingA = Number(m.teamARating ?? 0);
     const ratingB = Number(m.teamBRating ?? 0);
 
     const sides = [
       {
         ids: m.teamAIds || [],
-        myScore: scoreA,
-        oppScore: scoreB,
+        won: res.aWon,
+        draw: res.isDraw,
+        lost: res.bWon,
+        myGames: res.gamesA,
+        oppGames: res.gamesB,
+        mySets: res.setsWonA,
+        oppSets: res.setsWonB,
+        myBagels: res.bagelsA,
+        oppBagels: res.bagelsB,
         myRating: ratingA,
         oppRating: ratingB,
       },
       {
         ids: m.teamBIds || [],
-        myScore: scoreB,
-        oppScore: scoreA,
+        won: res.bWon,
+        draw: res.isDraw,
+        lost: res.aWon,
+        myGames: res.gamesB,
+        oppGames: res.gamesA,
+        mySets: res.setsWonB,
+        oppSets: res.setsWonA,
+        myBagels: res.bagelsB,
+        oppBagels: res.bagelsA,
         myRating: ratingB,
         oppRating: ratingA,
       },
     ];
 
     for (const side of sides) {
-      const won = side.myScore > side.oppScore;
-      const draw = side.myScore === side.oppScore;
-      const lost = side.myScore < side.oppScore;
-
       for (const pid of side.ids) {
         const st = byId.get(pid);
         if (!st) continue;
 
         st.played += 1;
-        st.gamesWon += side.myScore;
-        st.gamesLost += side.oppScore;
+        st.gamesWon += side.myGames;
+        st.gamesLost += side.oppGames;
+        st.setsWon += side.mySets;
+        st.setsLost += side.oppSets;
+        st.bagelsGiven += side.myBagels;
+        st.bagelsReceived += side.oppBagels;
 
-        if (won) {
+        if (side.won) {
           st.wins += 1;
           st.currentStreak = st.currentStreak > 0 ? st.currentStreak + 1 : 1;
           st.bestStreak = Math.max(st.bestStreak, st.currentStreak);
-          if (side.oppScore === 0 && side.myScore >= 6) st.bagelsGiven += 1;
           if (side.oppRating - side.myRating >= FANTASY_RULES.GIANT_KILLER_THRESHOLD) {
             st.giantKillerWins += 1;
           }
-        } else if (draw) {
+        } else if (side.draw) {
           st.draws += 1;
           st.currentStreak = 0;
-        } else if (lost) {
+        } else if (side.lost) {
           st.losses += 1;
           st.currentStreak = st.currentStreak < 0 ? st.currentStreak - 1 : -1;
-          if (side.myScore === 0 && side.oppScore >= 6) st.bagelsReceived += 1;
           playerLostMatchday.add(`${m.matchdayId}|${pid}`);
         }
 
@@ -91,7 +105,7 @@ export function computePlayerStats(players, matches, fantasyPicks, awards) {
         if (partnerId) {
           const ps = st.partnerStats.get(partnerId) || { played: 0, wins: 0 };
           ps.played += 1;
-          if (won) ps.wins += 1;
+          if (side.won) ps.wins += 1;
           st.partnerStats.set(partnerId, ps);
         }
       }
@@ -119,6 +133,7 @@ export function computePlayerStats(players, matches, fantasyPicks, awards) {
   const list = [...byId.values()].map((st) => {
     const winPct = st.played > 0 ? Math.round((st.wins / st.played) * 100) : 0;
     const gameDiff = st.gamesWon - st.gamesLost;
+    const setDiff = st.setsWon - st.setsLost;
 
     // Beste partner (min. 1 match samen)
     let bestPartner = null;
@@ -140,11 +155,14 @@ export function computePlayerStats(players, matches, fantasyPicks, awards) {
       ...st,
       winPct,
       gameDiff,
+      setDiff,
       bestPartner,
     };
   });
 
-  return list.sort((a, b) => b.wins - a.wins || b.winPct - a.winPct || b.gameDiff - a.gameDiff);
+  return list.sort(
+    (a, b) => b.wins - a.wins || b.winPct - a.winPct || b.setDiff - a.setDiff || b.gameDiff - a.gameDiff
+  );
 }
 
 /**

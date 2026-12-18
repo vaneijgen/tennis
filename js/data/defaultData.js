@@ -118,10 +118,17 @@ export const FUNNY_AWARDS = [
     fantasyPoints: 3,
   },
   {
-    key: 'netband',
-    emoji: '🕸️',
-    title: 'Geluksvogel',
-    description: 'Meeste geluksballen via de netband',
+    key: 'service_kanon',
+    emoji: '💣',
+    title: 'Service Kanon',
+    description: 'Meeste aces en onhoudbare opslagen',
+    fantasyPoints: 3,
+  },
+  {
+    key: 'pechvogel',
+    emoji: '🌧️',
+    title: 'Pechvogel',
+    description: 'Meeste pechballen, netbanden tegen of nipte missers',
     fantasyPoints: 2,
   },
   {
@@ -132,18 +139,18 @@ export const FUNNY_AWARDS = [
     fantasyPoints: 1,
   },
   {
-    key: 'over_het_hek',
-    emoji: '🚀',
-    title: 'Homerun',
-    description: 'Sloeg de meeste ballen (ver) uit',
+    key: 'dubbele_fout',
+    emoji: '🎁',
+    title: 'Gulle Gever',
+    description: 'Dubbele fouten op belangrijke punten of gemakkelijke ballen gemist',
     fantasyPoints: -1,
   },
   {
-    key: 'dubbele_fout',
-    emoji: '🎁',
-    title: 'De Gulle Gever',
-    description: 'Meeste dubbele fouten op belangrijke punten',
-    fantasyPoints: -1,
+    key: 'netband',
+    emoji: '🕸️',
+    title: 'Geluksvogel',
+    description: 'Meeste geluksballen via de netband',
+    fantasyPoints: -2,
   },
 ];
 
@@ -151,10 +158,12 @@ export const FANTASY_RULES = {
   PLAYED: 2,
   WIN: 10,
   DRAW: 5,
+  PER_SET_WON: 3, // extra punten per gewonnen afgewerkte set
   PER_GAME_WON: 1,
   BAGEL_BONUS: 6, // 6-0 of hoger met 0 tegen
   GIANT_KILLER_BONUS: 8, // winnen tegen duo met >= 10 ptn hogere rating
   GIANT_KILLER_THRESHOLD: 10,
+  CONFIDENCE_BOOSTER_BONUS: 5, // extra punten als je jezelf kiest incl. kapitein
 };
 
 export function getNextWednesdayISO(fromDate = new Date()) {
