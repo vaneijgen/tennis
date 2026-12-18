@@ -2,7 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { CONFIG } from '../js/config.js';
-import { DEFAULT_PLAYERS, FANTASY_RULES, FUNNY_AWARDS, createSeedState } from '../js/data/defaultData.js';
+import {
+  DEFAULT_PLAYERS,
+  FANTASY_RULES,
+  FUNNY_AWARDS,
+  addDaysISO,
+  cleanMatchdayLabel,
+  createSeedState,
+  formatLocalISO,
+} from '../js/data/defaultData.js';
 import { shuffleBalancedMatches, swapPlayersInRound } from '../js/shuffler.js';
 import {
   buildFantasyLeaderboard,
@@ -522,4 +530,85 @@ test('Multi-set scores: onafgewerkte 2e set (6-4, 2-4 = gelijkspel), 3-setter & 
   assert.equal(stBert.setsWon, 1);
   assert.equal(stBert.setsLost, 2);
   assert.equal(stBert.bagelsGiven, 1);
+});
+
+test('Lokale datumhelpers, chronologische reeksen en gedeelde Hall of Fame titels', () => {
+  assert.equal(formatLocalISO(new Date(2026, 0, 5, 0, 15, 0)), '2026-01-05');
+  assert.equal(addDaysISO('2026-12-30', 7), '2027-01-06');
+  assert.equal(cleanMatchdayLabel('Woensdag wo 16 dec'), 'Woensdag 16 dec');
+
+  // Out-of-order matchday IDs ('md-10' is later op datum dan 'md-2', ondanks alfabetische sorteervolgorde)
+  const matchdays = [
+    { id: 'md-10', date: '2026-12-16', label: 'Woensdag 16 dec' },
+    { id: 'md-2', date: '2026-12-09', label: 'Woensdag 9 dec' },
+  ];
+  const matches = [
+    {
+      id: 'm-new',
+      matchdayId: 'md-10',
+      roundNumber: 1,
+      courtNumber: 1,
+      teamAIds: ['maarten', 'joris'],
+      teamBIds: ['bert', 'dirk'],
+      teamARating: 43,
+      teamBRating: 40,
+      sets: [{ a: 6, b: 4 }],
+      completed: true,
+    },
+    {
+      id: 'm-old',
+      matchdayId: 'md-2',
+      roundNumber: 1,
+      courtNumber: 1,
+      teamAIds: ['maarten', 'joris'],
+      teamBIds: ['bert', 'dirk'],
+      teamARating: 43,
+      teamBRating: 40,
+      sets: [{ a: 3, b: 6 }],
+      completed: true,
+    },
+  ];
+
+  const stats = computePlayerStats(DEFAULT_PLAYERS, matches, [], [], matchdays);
+  const maarten = stats.find((s) => s.player.id === 'maarten');
+  // Chronologisch: eerst verloren (md-2), daarna gewonnen (md-10) -> huidige reeks moet +1 zijn!
+  assert.equal(maarten.currentStreak, 1);
+
+  // Gedeelde Hall of Fame titel bij gelijk aantal bagels/awards
+  const awards = [
+    { id: 'a1', matchdayId: 'md-10', awardKey: 'derde_helft', playerId: 'maarten' },
+    { id: 'a2', matchdayId: 'md-10', awardKey: 'derde_helft', playerId: 'bert' },
+  ];
+  const statsWithTie = computePlayerStats(DEFAULT_PLAYERS, matches, [], awards, matchdays);
+  const highlights = computeFunnyHighlights(statsWithTie);
+  const thirdHalf = highlights.find((h) => h.title === 'Derde Helft Kampioen');
+  assert.match(thirdHalf.winner, /gedeeld/);
+  assert.match(thirdHalf.winner, /Maarten/);
+  assert.match(thirdHalf.winner, /Bert/);
+});
+
+test('WhatsApp deeltekst bevat directe applink & deterministic PRNG voor shuffler', () => {
+  const md = { id: 'md1', date: '2026-12-16', label: 'Woensdag 16 dec', status: 'open' };
+  let seed = 42;
+  const rng = () => {
+    seed = (seed * 1664525 + 1013904223) % 4294967296;
+    return seed / 4294967296;
+  };
+  const drawn = shuffleBalancedMatches(CORE_8, [], rng);
+  const dayMatches = drawn.courts.map((c, i) => ({
+    id: `m-${i}`,
+    matchdayId: 'md1',
+    roundNumber: 1,
+    courtNumber: c.courtNumber,
+    teamAIds: c.teamA.map((p) => p.id),
+    teamBIds: c.teamB.map((p) => p.id),
+    teamARating: c.teamARating,
+    teamBRating: c.teamBRating,
+    completed: false,
+  }));
+
+  const drawText = formatDrawForWhatsApp(md, dayMatches, PLAYERS_MAP);
+  assert.ok(drawText.includes(CONFIG.APP_URL), 'Draw share tekst moet APP_URL bevatten');
+  const recapText = formatRecapForWhatsApp(md, dayMatches, [], [], PLAYERS_MAP);
+  assert.ok(recapText.includes(CONFIG.APP_URL), 'Recap share tekst moet APP_URL bevatten');
 });

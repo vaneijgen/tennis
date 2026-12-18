@@ -2,8 +2,9 @@
 import { FANTASY_RULES, FUNNY_AWARDS } from './data/defaultData.js';
 import { evaluateMatchScore } from './matchScore.js';
 
-export function computePlayerStats(players, matches, fantasyPicks, awards) {
+export function computePlayerStats(players, matches, fantasyPicks, awards, matchdays = []) {
   const byId = new Map();
+  const dateByMatchdayId = new Map((matchdays || []).map((md) => [md.id, md.date || '']));
 
   for (const p of players) {
     byId.set(p.id, {
@@ -30,7 +31,11 @@ export function computePlayerStats(players, matches, fantasyPicks, awards) {
 
   const completedMatches = (matches || [])
     .filter((m) => m.completed)
-    .sort((a, b) => (a.matchdayId || '').localeCompare(b.matchdayId || '') || (a.roundNumber - b.roundNumber));
+    .sort((a, b) => {
+      const dateA = dateByMatchdayId.get(a.matchdayId) || a.matchdayId || '';
+      const dateB = dateByMatchdayId.get(b.matchdayId) || b.matchdayId || '';
+      return dateA.localeCompare(dateB) || (a.roundNumber - b.roundNumber) || (a.courtNumber - b.courtNumber);
+    });
 
   // Track wie er per speeldag won of verloor (voor Vloek van de Kapitein)
   const playerLostMatchday = new Set(); // `${matchdayId}|${playerId}`
@@ -172,16 +177,23 @@ export function computeFunnyHighlights(playerStatsList) {
   const highlights = [];
 
   function topBy(fn) {
-    let best = null;
+    let winners = [];
     let bestVal = 0;
     for (const st of playerStatsList) {
       const v = fn(st);
       if (v > bestVal) {
         bestVal = v;
-        best = st;
+        winners = [st];
+      } else if (v > 0 && v === bestVal) {
+        winners.push(st);
       }
     }
-    return best ? { stat: best, value: bestVal } : null;
+    if (winners.length === 0) return null;
+    const isTie = winners.length > 1;
+    const label = isTie
+      ? `${winners.map((w) => w.player.shortName).join(' & ')} (gedeeld)`
+      : winners[0].player.name;
+    return { stat: winners[0], winners, isTie, label, value: bestVal };
   }
 
   // Reuzendoder
@@ -190,7 +202,7 @@ export function computeFunnyHighlights(playerStatsList) {
     emoji: '⚔️',
     title: 'De Reuzendoder',
     subtitle: 'Meeste zeges als underdog (≥10 ptn verschil)',
-    winner: gk ? gk.stat.player.name : 'Nog niemand',
+    winner: gk ? gk.label : 'Nog niemand',
     metric: gk ? `${gk.value}x gestunt` : 'Wacht op eerste stunt',
   });
 
@@ -201,7 +213,7 @@ export function computeFunnyHighlights(playerStatsList) {
       emoji: aw.emoji,
       title: aw.title,
       subtitle: aw.description,
-      winner: top ? top.stat.player.name : 'Nog niemand',
+      winner: top ? top.label : 'Nog niemand',
       metric: top ? `${top.value}x gewonnen` : '0x uitgereikt',
     });
   }
@@ -212,7 +224,7 @@ export function computeFunnyHighlights(playerStatsList) {
     emoji: '🥯',
     title: 'De Meesterbakker',
     subtitle: 'Meeste 6-0 bagels uitgedeeld',
-    winner: baker ? baker.stat.player.name : 'Nog niemand',
+    winner: baker ? baker.label : 'Nog niemand',
     metric: baker ? `${baker.value} bagels` : 'Nog geen 6-0',
   });
 
@@ -222,11 +234,11 @@ export function computeFunnyHighlights(playerStatsList) {
     emoji: '🏴‍☠️',
     title: 'Vloek van de Kapitein',
     subtitle: 'Gekozen als Kapitein (2x) maar verloor tóch',
-    winner: curse ? curse.stat.player.name : 'Niemand vervloekt',
+    winner: curse ? curse.label : 'Niemand vervloekt',
     metric: curse ? `${curse.value}x pech` : 'Veilige keuze',
   });
 
-  // Super-Gast (Kathleen / Sam / andere gasten)
+  // Super-Gast (Katleen / andere gasten)
   const guests = playerStatsList.filter((s) => s.player.isReplacement && s.played > 0);
   const topGuest = guests.sort((a, b) => b.wins - a.wins || b.played - a.played)[0];
   highlights.push({

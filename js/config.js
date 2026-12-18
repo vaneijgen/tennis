@@ -10,6 +10,7 @@
 export const CONFIG = {
   APP_NAME: 'TENNIS OP WOENSDAG',
   APP_SUBTITLE: 'Tussenstop Fantasy',
+  APP_URL: 'https://vaneijgen.github.io/tennis/',
   SUPABASE_URL: 'https://hxmtzlmpuvrorkuliozf.supabase.co',
   SUPABASE_ANON_KEY: 'sb_publishable_GmQQf1nNCJBcrhUg6XpdBQ_8GspNDU3',
 

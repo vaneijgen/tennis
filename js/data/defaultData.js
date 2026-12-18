@@ -166,12 +166,31 @@ export const FANTASY_RULES = {
   CONFIDENCE_BOOSTER_BONUS: 5, // extra punten als je jezelf kiest incl. kapitein
 };
 
+export function formatLocalISO(date = new Date()) {
+  const d = new Date(date);
+  const yy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${yy}-${mm}-${dd}`;
+}
+
+export function addDaysISO(isoDate, days) {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  dt.setDate(dt.getDate() + days);
+  return formatLocalISO(dt);
+}
+
+export function cleanMatchdayLabel(label) {
+  return String(label || '').replace(/^Woensdag\s+wo\s+/i, 'Woensdag ');
+}
+
 export function getNextWednesdayISO(fromDate = new Date()) {
   const d = new Date(fromDate);
   const day = d.getDay(); // 0=zo, 3=wo
   const diff = (3 - day + 7) % 7;
   d.setDate(d.getDate() + diff);
-  return d.toISOString().slice(0, 10);
+  return formatLocalISO(d);
 }
 
 export function getPreviousWednesdayISO(fromDate = new Date()) {
@@ -179,7 +198,7 @@ export function getPreviousWednesdayISO(fromDate = new Date()) {
   const day = d.getDay();
   const diff = day >= 3 ? day - 3 : day + 4;
   d.setDate(d.getDate() - (diff === 0 ? 7 : diff));
-  return d.toISOString().slice(0, 10);
+  return formatLocalISO(d);
 }
 
 export function formatDutchDate(isoDate) {

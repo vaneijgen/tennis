@@ -4,7 +4,10 @@ import {
   DEFAULT_PLAYERS,
   FANTASY_RULES,
   FUNNY_AWARDS,
+  addDaysISO,
+  cleanMatchdayLabel,
   formatDutchDate,
+  formatLocalISO,
   getNextWednesdayISO,
 } from './data/defaultData.js';
 
@@ -76,8 +79,16 @@ const ui = {
   pinBuffer: '',
   pinSetupFirst: null,
   pinError: '',
-  pinFailedAttempts: 0,
-  pinLockedUntil: 0,
+  pinFailedAttempts: (() => {
+    try { return Number(localStorage.getItem('tw_pin_fails') || 0); } catch { return 0; }
+  })(),
+  pinLockedUntil: (() => {
+    try { return Number(localStorage.getItem('tw_pin_lock') || 0); } catch { return 0; }
+  })(),
+  pinLockTimer: null,
+  lastVisibilitySyncAt: 0,
+  lastModalTriggerId: null,
+  pushSubscribed: false,
 
   // Handmatig spelers wisselen
   swapRoundNumber: null,
@@ -127,18 +138,81 @@ function escapeHtml(str) {
     .replaceAll("'", '&#39;');
 }
 
-function cleanMatchdayLabel(label) {
-  return String(label || '').replace(/^Woensdag\s+wo\s+/i, 'Woensdag ');
+function safeHexColor(color, fallback = '#0F4C3A') {
+  return /^#[0-9a-fA-F]{3,8}$/.test(String(color || '').trim()) ? color.trim() : fallback;
 }
 
-function addDaysISO(isoDate, days) {
-  const [y, m, d] = isoDate.split('-').map(Number);
-  const dt = new Date(y, m - 1, d);
-  dt.setDate(dt.getDate() + days);
-  const yy = dt.getFullYear();
-  const mm = String(dt.getMonth() + 1).padStart(2, '0');
-  const dd = String(dt.getDate()).padStart(2, '0');
-  return `${yy}-${mm}-${dd}`;
+function toFriendlyError(err) {
+  const msg = String(err?.message || err || '');
+  if (/failed to fetch|networkerror|load failed/i.test(msg)) {
+    return 'Geen verbinding met de server. Controleer je internet.';
+  }
+  if (/row-level security|permission denied|not authorized/i.test(msg)) {
+    return 'Geen rechten voor deze actie.';
+  }
+  if (/duplicate key|unique constraint|idx_awards_one_per_voter/i.test(msg)) {
+    return 'Deze invoer bestaat al voor deze speeldag.';
+  }
+  return msg || 'Er ging iets mis. Probeer opnieuw.';
+}
+
+function persistPinGuard() {
+  try {
+    localStorage.setItem('tw_pin_fails', String(ui.pinFailedAttempts));
+    localStorage.setItem('tw_pin_lock', String(ui.pinLockedUntil));
+  } catch {
+    // negeer opslagfouten in private browsing
+  }
+}
+
+function clearPinLockTimer() {
+  if (ui.pinLockTimer) {
+    clearInterval(ui.pinLockTimer);
+    ui.pinLockTimer = null;
+  }
+}
+
+function startPinLockCountdown() {
+  clearPinLockTimer();
+  ui.pinLockTimer = setInterval(() => {
+    if (Date.now() >= ui.pinLockedUntil) {
+      clearPinLockTimer();
+      ui.pinLockedUntil = 0;
+      ui.pinError = '';
+      persistPinGuard();
+    }
+    if (!ui.currentUserId && ui.pinPlayerId) render();
+    else clearPinLockTimer();
+  }, 1000);
+}
+
+function openConfirmModal({ title, message, confirmLabel = 'Bevestigen', confirmTone = 'btn-clay', onConfirm }) {
+  ui.lastModalTriggerId = document.activeElement?.id || null;
+  ui.modal = {
+    type: 'confirm',
+    payload: { title, message, confirmLabel, confirmTone, onConfirm },
+  };
+  render();
+  document.getElementById('btn-confirm-dialog')?.focus();
+}
+
+function captureFocusDescriptor() {
+  const el = document.activeElement;
+  if (!el || el === document.body) return null;
+  if (el.id) return `[id="${el.id}"]`;
+  const attrs = ['data-pin-digit', 'data-toggle-fantasy-player', 'data-set-captain', 'data-toggle-attend', 'data-tab', 'data-my-rsvp', 'data-step-score'];
+  for (const attr of attrs) {
+    if (el.hasAttribute?.(attr)) {
+      const val = el.getAttribute(attr);
+      if (attr === 'data-step-score') {
+        const idx = el.getAttribute('data-set-idx') || '';
+        const delta = el.getAttribute('data-delta') || '';
+        return `[data-step-score="${val}"][data-set-idx="${idx}"][data-delta="${delta}"]`;
+      }
+      return `[${attr}="${val}"]`;
+    }
+  }
+  return null;
 }
 
 async function ensureNextWednesdayOpen(afterDateISO) {
@@ -184,7 +258,7 @@ async function withAction(fn) {
     await fn();
   } catch (err) {
     console.error(err);
-    showToast(err?.message || 'Er ging iets mis. Probeer opnieuw.', true);
+    showToast(toFriendlyError(err), true);
   } finally {
     ui.busy = false;
   }
@@ -233,7 +307,7 @@ function syncFantasyDraft() {
 // RSVP & Automatische Loting (concurrency-safe met Supabase)
 // ============================================================
 async function setPlayerRsvp(md, playerId, status) {
-  if (!md) return;
+  if (!md) return { matchday: null, autoShuffled: false, full: false };
   // Haal eerst de laatste serverstatus op zodat gelijktijdige RSVP's elkaar nooit overschrijven
   const latest = (await store.refreshMatchday(ui.state, md.id)) || md;
   latest.rsvp = latest.rsvp || {};
@@ -241,7 +315,7 @@ async function setPlayerRsvp(md, playerId, status) {
   if (status === 'yes') {
     if (!latest.attendingPlayerIds.includes(playerId) && latest.attendingPlayerIds.length >= 8) {
       showToast('Er zijn al 8 spelers aanwezig. Zet eerst iemand afwezig om te wisselen.');
-      return;
+      return { matchday: latest, autoShuffled: false, full: true };
     }
     latest.rsvp[playerId] = 'yes';
     if (!latest.attendingPlayerIds.includes(playerId)) {
@@ -256,7 +330,8 @@ async function setPlayerRsvp(md, playerId, status) {
   }
 
   await store.saveMatchday(ui.state, latest);
-  await maybeAutoShuffle(latest);
+  const autoShuffled = await maybeAutoShuffle(latest);
+  return { matchday: latest, autoShuffled, full: false };
 }
 
 /**
@@ -301,10 +376,32 @@ async function init() {
   }
 
   window.addEventListener('keydown', (e) => {
+    // Focus trap binnen actieve modal dialog
+    if (e.key === 'Tab' && ui.modal) {
+      const dialog = document.querySelector('.modal');
+      if (dialog) {
+        const focusable = [...dialog.querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])')];
+        if (focusable.length > 0) {
+          const first = focusable[0];
+          const last = focusable[focusable.length - 1];
+          if (e.shiftKey && document.activeElement === first) {
+            e.preventDefault();
+            last.focus();
+          } else if (!e.shiftKey && document.activeElement === last) {
+            e.preventDefault();
+            first.focus();
+          }
+        }
+      }
+    }
+
     if (e.key === 'Escape') {
       if (ui.modal) {
+        const returnId = ui.lastModalTriggerId;
         ui.modal = null;
+        ui.lastModalTriggerId = null;
         render();
+        if (returnId) document.getElementById(returnId)?.focus();
         return;
       }
       if (ui.swapRoundNumber !== null) {
@@ -342,9 +439,17 @@ async function init() {
     render();
   });
 
-  // Stille achtergrond-sync wanneer een speler terugkeert naar de app op zijn gsm
+  // Stille achtergrond-sync wanneer een speler terugkeert naar de app (max 1x per 30s)
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && ui.currentUserId && !ui.busy && !ui.modal) {
+    const now = Date.now();
+    if (
+      document.visibilityState === 'visible' &&
+      ui.currentUserId &&
+      !ui.busy &&
+      !ui.modal &&
+      now - ui.lastVisibilitySyncAt > 30000
+    ) {
+      ui.lastVisibilitySyncAt = now;
       reloadData(false, true);
     }
   });
@@ -373,7 +478,7 @@ async function reloadData(initial = false, silent = false) {
     } else {
       // Als de nieuwste speeldag al afgerond is (of voorbij), open automatisch de volgende woensdag
       const newest = ui.state.matchdays[0];
-      const todayISO = new Date().toISOString().slice(0, 10);
+      const todayISO = formatLocalISO(new Date());
       if (newest.status === 'completed' || newest.date < todayISO) {
         await ensureNextWednesdayOpen(newest.date);
       }
@@ -418,9 +523,14 @@ function render() {
   const root = document.getElementById('app');
   if (!ui.state) return;
 
+  const focusSelector = captureFocusDescriptor();
+  const prevWinScroll = typeof window !== 'undefined' ? window.scrollY : 0;
+  const prevModalScroll = document.querySelector('.modal')?.scrollTop || 0;
+
   if (!ui.currentUserId) {
     root.innerHTML = renderLoginScreen();
     bindLoginEvents();
+    if (focusSelector) document.querySelector(focusSelector)?.focus({ preventScroll: true });
     return;
   }
 
@@ -429,6 +539,7 @@ function render() {
 
   root.innerHTML = `
     <div class="app-shell">
+      <a href="#main-content" class="skip-link">Spring naar inhoud</a>
       <header class="top-header">
         <div class="top-header-row">
           <div class="brand">
@@ -443,7 +554,7 @@ function render() {
               <button class="icon-btn" id="btn-sync" aria-label="Vernieuwen" title="Vernieuwen">${ICONS.refresh}</button>
             ` : ''}
             <button class="user-pill" id="btn-open-settings" aria-label="Profiel en instellingen">
-              <span class="avatar avatar-sm" style="background:${user.avatarColor}" aria-hidden="true">${initials(user.name)}</span>
+              <span class="avatar avatar-sm" style="background:${safeHexColor(user.avatarColor)}" aria-hidden="true">${initials(user.name)}</span>
               <span>${escapeHtml(user.shortName)}</span>
               ${ICONS.settings}
             </button>
@@ -451,7 +562,7 @@ function render() {
         </div>
       </header>
 
-      <main class="main-content">
+      <main class="main-content" id="main-content">
         ${ui.isOffline ? `<div class="offline-bar" role="status">Geen internetverbinding — wijzigingen worden mogelijk niet direct gesynchroniseerd.</div>` : ''}
         ${ui.activeTab === 'woensdag' ? renderWoensdagTab() : ''}
         ${ui.activeTab === 'fantasy' ? renderFantasyTab() : ''}
@@ -484,6 +595,15 @@ function render() {
   `;
 
   bindAppEvents();
+  if (prevModalScroll && document.querySelector('.modal')) {
+    document.querySelector('.modal').scrollTop = prevModalScroll;
+  }
+  if (prevWinScroll && typeof window !== 'undefined') {
+    window.scrollTo({ top: prevWinScroll, behavior: 'instant' });
+  }
+  if (focusSelector) {
+    document.querySelector(focusSelector)?.focus({ preventScroll: true });
+  }
 }
 
 // ============================================================
@@ -612,6 +732,9 @@ async function handlePinDigit(digit) {
         ui.pinBuffer = '';
         ui.pinSetupFirst = null;
         ui.pinFailedAttempts = 0;
+        ui.pinLockedUntil = 0;
+        persistPinGuard();
+        clearPinLockTimer();
         showToast(`Welkom ${player.shortName}.`);
         render();
       });
@@ -626,6 +749,9 @@ async function handlePinDigit(digit) {
         ui.pinPlayerId = null;
         ui.pinBuffer = '';
         ui.pinFailedAttempts = 0;
+        ui.pinLockedUntil = 0;
+        persistPinGuard();
+        clearPinLockTimer();
         render();
       } else {
         ui.pinBuffer = '';
@@ -633,8 +759,9 @@ async function handlePinDigit(digit) {
         if (ui.pinFailedAttempts >= 5) {
           ui.pinLockedUntil = Date.now() + 30000;
           ui.pinFailedAttempts = 0;
-          setTimeout(() => render(), 30500);
+          startPinLockCountdown();
         }
+        persistPinGuard();
         ui.pinError = 'Verkeerde pincode.';
         render();
       }
@@ -1036,18 +1163,18 @@ function renderFantasyTab() {
       <div class="budget-box">
         <div class="budget-top">
           <div>
-            <div style="font-size:11px;opacity:.76;text-transform:uppercase;letter-spacing:.06em;">Budget</div>
+            <div style="font-size:11px;opacity:.85;text-transform:uppercase;letter-spacing:.06em;">Budget</div>
             <div class="budget-num">${totalCost} / ${CONFIG.FANTASY_BUDGET} ptn</div>
           </div>
           <div style="text-align:right;">
-            <div style="font-size:11px;opacity:.76;text-transform:uppercase;letter-spacing:.06em;">Spelers (min 2, max ${CONFIG.FANTASY_MAX_SQUAD_SIZE})</div>
+            <div style="font-size:11px;opacity:.85;text-transform:uppercase;letter-spacing:.06em;">Spelers (min 2, max ${CONFIG.FANTASY_MAX_SQUAD_SIZE})</div>
             <div class="budget-num">${ui.draftPickedIds.length} / ${CONFIG.FANTASY_MAX_SQUAD_SIZE}</div>
           </div>
         </div>
         <div class="budget-bar-bg">
           <div class="budget-bar-fill ${totalCost > CONFIG.FANTASY_BUDGET ? 'over' : ''}" style="width:${pct}%"></div>
         </div>
-        <div style="font-size:12px;margin-top:6px;opacity:.88;">
+        <div style="font-size:12px;margin-top:6px;opacity:.92;">
           ${remaining >= 0
             ? `Nog ${remaining} ptn over · Tik op C voor je kapitein (2x punten)`
             : `Je zit ${Math.abs(remaining)} ptn boven het budget`}
@@ -1057,7 +1184,29 @@ function renderFantasyTab() {
             💪 Confidence Booster actief: +${FANTASY_RULES.CONFIDENCE_BOOSTER_BONUS} extra ptn als je speelt!
           </div>
         ` : ''}
+        <details class="rules-details">
+          <summary>Puntentelling bekijken</summary>
+          <div class="rules-mini-grid">
+            <span>Gespeeld</span><strong>+${FANTASY_RULES.PLAYED}</strong>
+            <span>Winst / Gelijk</span><strong>+${FANTASY_RULES.WIN} / +${FANTASY_RULES.DRAW}</strong>
+            <span>Per set / game</span><strong>+${FANTASY_RULES.PER_SET_WON} / +${FANTASY_RULES.PER_GAME_WON}</strong>
+            <span>Bagel / Reuzendoder</span><strong>+${FANTASY_RULES.BAGEL_BONUS} / +${FANTASY_RULES.GIANT_KILLER_BONUS}</strong>
+            <span>Kapitein / Zelf C</span><strong>2x / +${FANTASY_RULES.CONFIDENCE_BOOSTER_BONUS}</strong>
+          </div>
+        </details>
       </div>
+
+      ${scout.goldenTip ? `
+        <div class="scout-tip-box" role="note">
+          <span aria-hidden="true" style="font-size:18px;">💡</span>
+          <div>
+            <div style="font-weight:700;font-size:12.5px;">Gouden Vorm-Tip: ${escapeHtml(scout.goldenTip.player.name)}</div>
+            <div class="muted" style="font-size:11.5px;">
+              Gem. <strong>${scout.goldenTip.avgForm} pt</strong> (${scout.goldenTip.sampleWeeks} wk) voor <strong>${scout.goldenTip.player.points} ptn</strong> · Waarde-index <strong>${scout.goldenTip.valueIndex}</strong>
+            </div>
+          </div>
+        </div>
+      ` : ''}
 
       <div class="fantasy-list">
         ${sortedPlayers.map((p) => {
@@ -1208,7 +1357,8 @@ function renderStandTab() {
     ui.state.players,
     ui.state.matches,
     ui.state.fantasyPicks,
-    ui.state.awards
+    ui.state.awards,
+    ui.state.matchdays
   );
 
   return `
@@ -1303,7 +1453,8 @@ function renderStatsTab() {
     ui.state.players,
     ui.state.matches,
     ui.state.fantasyPicks,
-    ui.state.awards
+    ui.state.awards,
+    ui.state.matchdays
   );
   const funnyHighlights = computeFunnyHighlights(playerStats);
 
@@ -1608,9 +1759,14 @@ function renderModal() {
             <p class="muted" style="font-size:12px;margin:0 0 8px;">
               Ontvang maandagavond een melding om je aanwezigheid voor woensdag te bevestigen (op iPhone: zet de app eerst op je beginscherm).
             </p>
-            <button class="btn btn-outline btn-sm" id="btn-enable-push">
-              Maandag-melding aanzetten
-            </button>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button class="btn btn-outline btn-sm" id="btn-enable-push">
+                Maandag-melding aanzetten
+              </button>
+              <button class="btn btn-outline btn-sm" id="btn-disable-push">
+                Meldingen uitzetten
+              </button>
+            </div>
           </div>
 
           <div style="border-top:1px solid var(--rg-line);padding-top:12px;display:flex;flex-direction:column;gap:8px;">
@@ -1624,6 +1780,21 @@ function renderModal() {
             <p class="muted" style="font-size:11px;margin:4px 0 0;">
               Privacy: enkel spelersnamen, scores en Fantasy-keuzes voor de tennisgroep. Geen e-mails of tracking.
             </p>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  if (type === 'confirm') {
+    return `
+      <div class="modal-backdrop" id="modal-backdrop">
+        <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="modal-title-confirm">
+          <h2 class="card-title" id="modal-title-confirm" style="margin-bottom:6px;">${escapeHtml(payload.title)}</h2>
+          <p class="muted" style="margin:0 0 16px;">${escapeHtml(payload.message)}</p>
+          <div style="display:flex;gap:8px;">
+            <button class="btn btn-outline" style="flex:1;" id="btn-close-modal">Annuleer</button>
+            <button class="btn ${payload.confirmTone || 'btn-clay'}" style="flex:1;" id="btn-confirm-dialog">${escapeHtml(payload.confirmLabel || 'Bevestigen')}</button>
           </div>
         </div>
       </div>
@@ -1669,8 +1840,8 @@ function bindAppEvents() {
         const md = getSelectedMatchday();
         const user = getCurrentUser();
         const status = btn.dataset.myRsvp;
-        await setPlayerRsvp(md, user.id, status);
-        if (status === 'yes' && md.attendingPlayerIds.length < 8) {
+        const result = await setPlayerRsvp(md, user.id, status);
+        if (status === 'yes' && !result.autoShuffled && !result.full) {
           showToast('Je staat op Aanwezig.');
         } else if (status === 'no') {
           showToast('Je staat op Afwezig.');
@@ -1804,7 +1975,23 @@ function bindAppEvents() {
     runShuffle(nextRound);
   });
   document.querySelectorAll('[data-reshuffle-round]').forEach((btn) => {
-    btn.addEventListener('click', () => runShuffle(Number(btn.dataset.reshuffleRound)));
+    btn.addEventListener('click', () => {
+      const roundNum = Number(btn.dataset.reshuffleRound);
+      const md = getSelectedMatchday();
+      const hasScores = ui.state.matches.some(
+        (m) => m.matchdayId === md?.id && m.roundNumber === roundNum && m.completed
+      );
+      if (hasScores) {
+        openConfirmModal({
+          title: `Ronde ${roundNum} opnieuw loten?`,
+          message: 'Er zijn al uitslagen ingevuld voor deze ronde. Opnieuw loten wist die scores.',
+          confirmLabel: 'Ja, opnieuw loten',
+          onConfirm: () => runShuffle(roundNum),
+        });
+      } else {
+        runShuffle(roundNum);
+      }
+    });
   });
 
   // Handmatig wisselen
@@ -1901,13 +2088,20 @@ function bindAppEvents() {
     render();
   });
   document.querySelectorAll('[data-delete-award]').forEach((btn) => {
-    btn.addEventListener('click', () =>
-      withAction(async () => {
-        await store.deleteAward(ui.state, btn.dataset.deleteAward);
-        showToast('Award verwijderd.');
-        render();
-      })
-    );
+    btn.addEventListener('click', () => {
+      const awardId = btn.dataset.deleteAward;
+      openConfirmModal({
+        title: 'Award verwijderen?',
+        message: 'Weet je zeker dat je deze award wilt verwijderen? Fantasy-punten worden automatisch herberekend.',
+        confirmLabel: 'Verwijderen',
+        onConfirm: () =>
+          withAction(async () => {
+            await store.deleteAward(ui.state, awardId);
+            showToast('Award verwijderd.');
+            render();
+          }),
+      });
+    });
   });
 
   // Fantasy Squad Selection
@@ -1968,13 +2162,26 @@ function bindAppEvents() {
 
   // Modal close & actions
   document.getElementById('btn-close-modal')?.addEventListener('click', () => {
+    const returnId = ui.lastModalTriggerId;
     ui.modal = null;
+    ui.lastModalTriggerId = null;
     render();
+    if (returnId) document.getElementById(returnId)?.focus();
+  });
+  document.getElementById('btn-confirm-dialog')?.addEventListener('click', async () => {
+    const fn = ui.modal?.payload?.onConfirm;
+    ui.modal = null;
+    ui.lastModalTriggerId = null;
+    render();
+    if (fn) await fn();
   });
   document.getElementById('modal-backdrop')?.addEventListener('click', (e) => {
     if (e.target.id === 'modal-backdrop') {
+      const returnId = ui.lastModalTriggerId;
       ui.modal = null;
+      ui.lastModalTriggerId = null;
       render();
+      if (returnId) document.getElementById(returnId)?.focus();
     }
   });
 
@@ -2079,6 +2286,10 @@ function bindAppEvents() {
       }
       const awardKey = document.getElementById('award-key-select').value;
       const playerId = document.getElementById('award-player-select').value;
+      if (md.attendingPlayerIds.length > 0 && !md.attendingPlayerIds.includes(playerId)) {
+        showToast('Deze speler is niet meer aanwezig op deze speeldag.', true);
+        return;
+      }
       const note = document.getElementById('award-note-input').value.trim();
       await store.addAward(ui.state, {
         id: uid('aw'),
@@ -2115,7 +2326,28 @@ function bindAppEvents() {
         applicationServerKey: urlBase64ToUint8Array(CONFIG.VAPID_PUBLIC_KEY),
       });
       await store.savePushSubscription(getCurrentUser().id, sub);
+      ui.pushSubscribed = true;
       showToast('Maandagavond melding staat aan!');
+    })
+  );
+
+  document.getElementById('btn-disable-push')?.addEventListener('click', () =>
+    withAction(async () => {
+      if (!('serviceWorker' in navigator)) {
+        showToast('Geen actieve meldingen gevonden.');
+        return;
+      }
+      const reg = await navigator.serviceWorker.ready;
+      const sub = await reg.pushManager.getSubscription();
+      if (!sub) {
+        showToast('Meldingen stonden al uit op dit toestel.');
+        return;
+      }
+      const endpoint = sub.endpoint;
+      await sub.unsubscribe();
+      await store.deletePushSubscription(endpoint);
+      ui.pushSubscribed = false;
+      showToast('Maandagavond meldingen staan uit.');
     })
   );
 
@@ -2155,26 +2387,38 @@ function bindAppEvents() {
   });
 
   document.querySelectorAll('[data-reset-pin]').forEach((btn) => {
-    btn.addEventListener('click', () =>
-      withAction(async () => {
-        const pid = btn.dataset.resetPin;
-        await store.resetPlayerPin(ui.state, pid);
-        const p = getPlayersMap().get(pid);
-        showToast(`Pincode van ${p?.shortName || pid} gereset.`);
-      })
-    );
+    btn.addEventListener('click', () => {
+      const pid = btn.dataset.resetPin;
+      const p = getPlayersMap().get(pid);
+      openConfirmModal({
+        title: `Pincode van ${p?.shortName || pid} resetten?`,
+        message: 'De speler moet bij de volgende aanmelding een nieuwe 4-cijferige pincode kiezen.',
+        confirmLabel: 'Reset PIN',
+        onConfirm: () =>
+          withAction(async () => {
+            await store.resetPlayerPin(ui.state, pid);
+            showToast(`Pincode van ${p?.shortName || pid} gereset.`);
+          }),
+      });
+    });
   });
 
   document.querySelectorAll('[data-delete-guest]').forEach((btn) => {
-    btn.addEventListener('click', () =>
-      withAction(async () => {
-        const pid = btn.dataset.deleteGuest;
-        const p = getPlayersMap().get(pid);
-        await store.deleteGuestPlayer(ui.state, pid);
-        showToast(`${p?.name || 'Gast'} verwijderd.`);
-        render();
-      })
-    );
+    btn.addEventListener('click', () => {
+      const pid = btn.dataset.deleteGuest;
+      const p = getPlayersMap().get(pid);
+      openConfirmModal({
+        title: `${p?.name || 'Gast'} verwijderen?`,
+        message: 'Deze gastspeler wordt verwijderd uit de lijst en eventuele openstaande RSVP’s.',
+        confirmLabel: 'Verwijderen',
+        onConfirm: () =>
+          withAction(async () => {
+            await store.deleteGuestPlayer(ui.state, pid);
+            showToast(`${p?.name || 'Gast'} verwijderd.`);
+            render();
+          }),
+      });
+    });
   });
 
   document.getElementById('btn-export-backup')?.addEventListener('click', () => {
@@ -2183,7 +2427,7 @@ function bindAppEvents() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `de-beekers-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `de-beekers-backup-${formatLocalISO(new Date())}.json`;
     a.click();
     URL.revokeObjectURL(url);
     showToast('Backup gedownload.');

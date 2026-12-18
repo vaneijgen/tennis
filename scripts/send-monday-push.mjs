@@ -35,9 +35,13 @@ console.log(`Verstuur maandag-herinnering naar ${subs.length} toestel(len)...`);
 
 const payload = JSON.stringify({
   title: 'TENNIS OP WOENSDAG',
-  body: 'Speel je woensdag mee? Zet je op Aanwezig of Afwezig — bij 8 spelers start de loting!',
+  body: 'Speel je woensdag mee? Zet je op Aanwezig of Afwezig — Fantasy sluit woensdag om 20:00!',
   url: APP_URL,
 });
+
+let sent = 0;
+let failed = 0;
+let removed = 0;
 
 for (const sub of subs) {
   try {
@@ -48,19 +52,29 @@ for (const sub of subs) {
       },
       payload
     );
+    sent += 1;
   } catch (err) {
+    failed += 1;
     console.warn(`Push mislukt voor ${sub.id}:`, err.statusCode || err.message);
     // Verwijder verlopen subscriptions (404 / 410)
     if (err.statusCode === 404 || err.statusCode === 410) {
-      await fetch(`${SUPABASE_URL}/rest/v1/push_subscriptions?id=eq.${encodeURIComponent(sub.id)}`, {
-        method: 'DELETE',
-        headers: {
-          apikey: SUPABASE_SERVICE_ROLE_KEY,
-          Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
-        },
-      });
+      const delRes = await fetch(
+        `${SUPABASE_URL}/rest/v1/push_subscriptions?id=eq.${encodeURIComponent(sub.id)}`,
+        {
+          method: 'DELETE',
+          headers: {
+            apikey: SUPABASE_SERVICE_ROLE_KEY,
+            Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
+          },
+        }
+      );
+      if (delRes.ok) removed += 1;
     }
   }
 }
 
-console.log('Klaar!');
+console.log(`Klaar! Verzonden: ${sent}, Mislukt: ${failed}, Opgeruimd: ${removed}`);
+if (subs.length > 0 && sent === 0) {
+  console.error('Geen enkele pushmelding kon worden verzonden.');
+  process.exit(1);
+}

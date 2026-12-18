@@ -1,4 +1,4 @@
-// Fantasy Engine v2 (Premier League Fantasy + Data Analyst / AI-Scout)
+// Fantasy Engine v2 (Premier League Fantasy + Vorm & Waarde-Scout)
 import { CONFIG } from './config.js';
 import { FANTASY_RULES, FUNNY_AWARDS } from './data/defaultData.js';
 import { evaluateMatchScore } from './matchScore.js';
@@ -280,9 +280,10 @@ export function buildFantasyLeaderboard(players, matchdays, matches, fantasyPick
 }
 
 /**
- * Data Analyst & AI-Scout:
+ * Vorm & Waarde-Scout:
  * Berekent per speler de recente vorm (gem. fantasy punten over laatste 3 speeldagen)
- * en een Waarde-index (punten per 10 ptn aankoopprijs), en selecteert de Gouden Tip.
+ * met lichte demping bij kleine steekproef (empirical-Bayes prior) en een
+ * Waarde-index (punten per 10 ptn aankoopprijs), en selecteert de Gouden Tip.
  */
 export function computeFantasyScout(players, matchdays, matches, awards, attendingPlayerIds = []) {
   const recentCompletedMds = [...(matchdays || [])]
@@ -292,23 +293,34 @@ export function computeFantasyScout(players, matchdays, matches, awards, attendi
 
   const totals = new Map();
   const counts = new Map();
+  let leagueSum = 0;
+  let leagueEntries = 0;
 
   for (const md of recentCompletedMds) {
     const scores = calculateMatchdayPlayerScores(md.id, matches, awards);
     for (const [pid, entry] of scores.entries()) {
       totals.set(pid, (totals.get(pid) || 0) + entry.total);
       counts.set(pid, (counts.get(pid) || 0) + 1);
+      leagueSum += entry.total;
+      leagueEntries += 1;
     }
   }
 
+  const leagueAvg = leagueEntries > 0 ? leagueSum / leagueEntries : 0;
+  const priorWeight = 0.5;
   const metricsById = new Map();
   let goldenTip = null;
 
   for (const p of players) {
     const played = counts.get(p.id) || 0;
-    const avgForm = played > 0 ? Math.round((totals.get(p.id) / played) * 10) / 10 : 0;
+    const rawTotal = totals.get(p.id) || 0;
+    const avgForm = played > 0 ? Math.round((rawTotal / played) * 10) / 10 : 0;
+    const smoothedForm =
+      played > 0
+        ? (rawTotal + priorWeight * leagueAvg) / (played + priorWeight)
+        : 0;
     const valueIndex =
-      played > 0 && p.points > 0 ? Math.round(((avgForm / p.points) * 10) * 10) / 10 : 0;
+      played > 0 && p.points > 0 ? Math.round(((smoothedForm / p.points) * 10) * 10) / 10 : 0;
 
     const info = { player: p, avgForm, valueIndex, sampleWeeks: played };
     metricsById.set(p.id, info);

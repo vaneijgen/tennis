@@ -1,16 +1,26 @@
 {
+  "id": "./index.html",
   "name": "TENNIS OP WOENSDAG — Tussenstop Fantasy",
-  "short_name": "TENNIS OP WOENSDAG",
+  "short_name": "Tennis Woensdag",
   "description": "TENNIS OP WOENSDAG — Tussenstop Fantasy, dubbels loten en scores bijhouden.",
   "start_url": "./index.html",
+  "scope": "./",
   "display": "standalone",
+  "orientation": "portrait-primary",
   "background_color": "#0F4C3A",
   "theme_color": "#0F4C3A",
   "icons": [
     {
+      "src": "./assets/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
       "src": "./assets/logo-beekers.png",
       "sizes": "512x512",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any maskable"
     }
   ]
 }

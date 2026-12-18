@@ -1,17 +1,14 @@
 // WhatsApp & Klembord deel-hulpfuncties (PM / PMM groei & gebruiksgemak)
-import { FUNNY_AWARDS } from './data/defaultData.js';
+import { CONFIG } from './config.js';
+import { FUNNY_AWARDS, cleanMatchdayLabel } from './data/defaultData.js';
 import { formatMatchScore } from './matchScore.js';
 import { getBalanceBadge } from './shuffler.js';
-
-function cleanLabel(label) {
-  return String(label || '').replace(/^Woensdag\s+wo\s+/i, 'Woensdag ');
-}
 
 export function formatDrawForWhatsApp(matchday, dayMatches, playersMap) {
   if (!matchday || !dayMatches?.length) return '';
   const rounds = [...new Set(dayMatches.map((m) => m.roundNumber))].sort((a, b) => a - b);
 
-  const lines = [`🎾 *TENNIS OP WOENSDAG — ${cleanLabel(matchday.label)}*`, ''];
+  const lines = [`🎾 *TENNIS OP WOENSDAG — ${cleanMatchdayLabel(matchday.label)}*`, ''];
 
   for (const r of rounds) {
     lines.push(`🏟️ *Ronde ${r}*`);
@@ -35,11 +32,12 @@ export function formatDrawForWhatsApp(matchday, dayMatches, playersMap) {
   }
 
   lines.push('🏆 Vergeet je Fantasy ploeg & Kapitein (2x) niet in te vullen!');
+  if (CONFIG.APP_URL) lines.push(CONFIG.APP_URL);
   return lines.join('\n').trim();
 }
 
 export function formatRecapForWhatsApp(matchday, dayMatches, dayAwards, fantasyBoard, playersMap) {
-  const lines = [`🏆 *Uitslagen & Stand — ${cleanLabel(matchday.label)}*`, ''];
+  const lines = [`🏆 *Uitslagen & Stand — ${cleanMatchdayLabel(matchday.label)}*`, ''];
 
   for (const m of [...dayMatches].sort((a, b) => a.roundNumber - b.roundNumber || a.courtNumber - b.courtNumber)) {
     if (!m.completed) continue;
@@ -68,5 +66,6 @@ export function formatRecapForWhatsApp(matchday, dayMatches, dayAwards, fantasyB
     });
   }
 
+  if (CONFIG.APP_URL) lines.push('', CONFIG.APP_URL);
   return lines.join('\n').trim();
 }

@@ -45,7 +45,7 @@ async function getSupabase() {
   if (!isSupabaseConfigured()) return null;
   if (supabaseClient) return supabaseClient;
 
-  const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
+  const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/+esm');
   supabaseClient = createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY);
   return supabaseClient;
 }
@@ -132,6 +132,7 @@ const mapPlayerFromDb = (r) => ({
   name: r.name,
   shortName: r.short_name,
   points: r.points,
+  tennisstatsId: r.tennisstats_id || null,
   isReplacement: r.is_replacement,
   isAdmin: r.is_admin,
   hasPin: Boolean(r.has_pin ?? r.pin_hash),
@@ -144,6 +145,7 @@ const mapMatchdayFromDb = (r) => ({
   date: r.date,
   label: r.label,
   status: r.status,
+  fantasyOverrideOpen: Boolean(r.fantasy_override_open),
   attendingPlayerIds: r.attending_player_ids || [],
   rsvp: r.rsvp || Object.fromEntries((r.attending_player_ids || []).map((id) => [id, 'yes'])),
 });
@@ -335,7 +337,12 @@ export const store = {
     }
     const sb = await getSupabase();
     if (sb) {
-      const { error } = await sb.from('players').delete().eq('id', playerId);
+      let { error } = await sb.rpc('delete_guest_player', { p_player_id: playerId });
+      // Graceful fallback als RPC nog niet gedeployed is
+      if (error && /delete_guest_player|function.*does not exist/i.test(error.message || '')) {
+        const retry = await sb.from('players').delete().eq('id', playerId);
+        error = retry.error;
+      }
       if (error) throw error;
     }
     state.players = state.players.filter((p) => p.id !== playerId);
@@ -406,13 +413,6 @@ export const store = {
   async replaceRoundMatches(state, matchdayId, roundNumber, newMatches) {
     const sb = await getSupabase();
     if (sb) {
-      const { error: delErr } = await sb
-        .from('matches')
-        .delete()
-        .eq('matchday_id', matchdayId)
-        .eq('round_number', roundNumber);
-      if (delErr) throw delErr;
-
       const rows = newMatches.map((m) => {
         const row = {
           id: m.id,
@@ -432,8 +432,27 @@ export const store = {
         }
         return row;
       });
-      const { error: insErr } = await sb.from('matches').insert(rows);
-      if (insErr) throw insErr;
+
+      const { error: rpcErr } = await sb.rpc('replace_round_matches', {
+        p_matchday_id: matchdayId,
+        p_round_number: roundNumber,
+        p_matches: rows,
+      });
+
+      // Graceful fallback als de transactionele RPC nog niet gedeployed is
+      if (rpcErr) {
+        if (!/replace_round_matches|function.*does not exist/i.test(rpcErr.message || '')) {
+          throw rpcErr;
+        }
+        const { error: delErr } = await sb
+          .from('matches')
+          .delete()
+          .eq('matchday_id', matchdayId)
+          .eq('round_number', roundNumber);
+        if (delErr) throw delErr;
+        const { error: insErr } = await sb.from('matches').insert(rows);
+        if (insErr) throw insErr;
+      }
     }
 
     state.matches = state.matches.filter(
@@ -538,6 +557,15 @@ export const store = {
       },
       { onConflict: 'endpoint' }
     );
+    if (error) throw error;
+    return true;
+  },
+
+  async deletePushSubscription(endpoint) {
+    if (!endpoint) return false;
+    const sb = await getSupabase();
+    if (!sb) return false;
+    const { error } = await sb.from('push_subscriptions').delete().eq('endpoint', endpoint);
     if (error) throw error;
     return true;
   },
