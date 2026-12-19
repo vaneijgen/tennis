@@ -176,6 +176,8 @@ test('Alle 6 modals renderen schoon en escapen vijandige payloads', () => {
   assert.match(settingsHtml, /data-set-theme="system"/);
   assert.match(settingsHtml, /data-set-theme="light" aria-pressed="true"/);
   assert.match(settingsHtml, /data-set-theme="dark"/);
+  assert.match(settingsHtml, /data-set-zoom-lock="on" aria-pressed="true"/);
+  assert.match(settingsHtml, /data-set-zoom-lock="off"/);
   assert.match(settingsHtml, /tennisstats\.be\/speler\/1026569/);
   assert.equal(settingsHtml.includes('tennisstats.be/speler/123'), false);
 });

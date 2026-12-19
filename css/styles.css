@@ -1586,3 +1586,33 @@ details.breakdown-details summary::-webkit-details-marker {
     font-size: 14px;
   }
 }
+
+.theme-toggle-2 {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+/* ============================================================
+   Zoom-blokkade (schakelbaar via Instellingen -> Zoom blokkeren)
+   ============================================================ */
+:root[data-lock-zoom="true"],
+:root[data-lock-zoom="true"] body,
+:root[data-lock-zoom="true"] button,
+:root[data-lock-zoom="true"] a,
+:root[data-lock-zoom="true"] input,
+:root[data-lock-zoom="true"] select,
+:root[data-lock-zoom="true"] textarea {
+  touch-action: manipulation;
+}
+
+@media (max-width: 900px), (pointer: coarse) {
+  :root[data-lock-zoom="true"] input,
+  :root[data-lock-zoom="true"] select,
+  :root[data-lock-zoom="true"] textarea,
+  :root[data-lock-zoom="true"] .matchday-select,
+  :root[data-lock-zoom="true"] .form-field input,
+  :root[data-lock-zoom="true"] .form-field select,
+  :root[data-lock-zoom="true"] .inline-input,
+  :root[data-lock-zoom="true"] .pts-input {
+    font-size: 16px;
+  }
+}

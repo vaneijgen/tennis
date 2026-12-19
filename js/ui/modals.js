@@ -274,6 +274,17 @@ export function renderModal(ui) {
                 return `<button class="theme-btn ${active ? 'active' : ''}" data-set-theme="${val}" aria-pressed="${active}">${label}</button>`;
               }).join('')}
             </div>
+            <div class="section-label mb-8 mt-10">Inzoomen blokkeren</div>
+            <div class="theme-toggle theme-toggle-2" role="group" aria-label="Inzoomen blokkeren">
+              ${[
+                ['on', 'Aan (app-gevoel)'],
+                ['off', 'Uit (vrij zoomen)'],
+              ].map(([val, label]) => {
+                const isOn = ui.zoomLocked !== false;
+                const active = (val === 'on') === isOn;
+                return `<button class="theme-btn ${active ? 'active' : ''}" data-set-zoom-lock="${val}" aria-pressed="${active}">${label}</button>`;
+              }).join('')}
+            </div>
           </div>
 
           <div class="settings-section-sm">

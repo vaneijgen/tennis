@@ -50,6 +50,34 @@ import {
 } from './ui/views.js';
 
 const THEME_STORAGE_KEY = 'tw_theme_mode';
+const ZOOM_LOCK_STORAGE_KEY = 'tw_lock_zoom';
+const VIEWPORT_LOCKED = 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover';
+const VIEWPORT_FREE = 'width=device-width, initial-scale=1.0, viewport-fit=cover';
+
+function loadSavedZoomLock() {
+  try {
+    const val = localStorage.getItem(ZOOM_LOCK_STORAGE_KEY);
+    return val === 'off' ? false : true;
+  } catch {
+    return true;
+  }
+}
+
+function applyZoomLock(locked) {
+  const safe = Boolean(locked);
+  if (typeof document !== 'undefined') {
+    if (safe) document.documentElement.setAttribute('data-lock-zoom', 'true');
+    else document.documentElement.removeAttribute('data-lock-zoom');
+    const vp = document.querySelector('meta[name="viewport"]');
+    if (vp) vp.setAttribute('content', safe ? VIEWPORT_LOCKED : VIEWPORT_FREE);
+  }
+  try {
+    localStorage.setItem(ZOOM_LOCK_STORAGE_KEY, safe ? 'on' : 'off');
+  } catch {
+    // negeer opslagfouten in private browsing
+  }
+  return safe;
+}
 
 function loadSavedTheme() {
   try {
@@ -84,6 +112,7 @@ const ui = {
   selectedMatchdayId: null,
   busy: false,
   themeMode: applyTheme(loadSavedTheme()),
+  zoomLocked: applyZoomLock(loadSavedZoomLock()),
 
   // Login / PIN flow
   pinPlayerId: null,
@@ -1293,6 +1322,15 @@ function bindAppEvents() {
   document.querySelectorAll('[data-set-theme]').forEach((btn) => {
     btn.addEventListener('click', () => {
       ui.themeMode = applyTheme(btn.dataset.setTheme);
+      render();
+    });
+  });
+
+  // Zoom-blokkade toggle (schakelbaar voor testen / toegankelijkheid)
+  document.querySelectorAll('[data-set-zoom-lock]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      ui.zoomLocked = applyZoomLock(btn.dataset.setZoomLock === 'on');
+      showToast(ui.zoomLocked ? 'Zoomen op dit toestel uitgeschakeld.' : 'Zoomen weer toegestaan op dit toestel.');
       render();
     });
   });
