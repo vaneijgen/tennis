@@ -1,12 +1,12 @@
 {
   "name": "woensdag-tennis",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
   "description": "TENNIS OP WOENSDAG — Tussenstop Fantasy PWA",
   "scripts": {
-    "test": "node --test tests/logic.test.mjs",
-    "check": "node --check js/app.js js/config.js js/store.js js/shuffler.js js/fantasy.js js/matchScore.js js/stats.js js/share.js js/data/defaultData.js sw.js scripts/send-monday-push.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "check": "find js -name '*.js' | sort | xargs node --check && node --check sw.js scripts/send-monday-push.mjs",
     "serve": "python3 -m http.server 8080"
   }
 }

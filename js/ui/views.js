@@ -1,0 +1,820 @@
+// Pure view renderers for Login, Woensdag, Fantasy, Stand & Stats tabs
+import { CONFIG } from '../config.js';
+import {
+  FANTASY_RULES,
+  FUNNY_AWARDS,
+  cleanMatchdayLabel,
+} from '../data/defaultData.js';
+import {
+  buildFantasyLeaderboard,
+  calculateManagerMatchdayScore,
+  calculateMatchdayPlayerScores,
+  computeFantasyScout,
+  getFantasyDeadlineLabel,
+  isFantasyClosed,
+  validateFantasyPick,
+} from '../fantasy.js';
+import { evaluateMatchScore } from '../matchScore.js';
+import { getBalanceBadge } from '../shuffler.js';
+import { computeFunnyHighlights, computePlayerStats } from '../stats.js';
+import { ICONS } from './icons.js';
+import {
+  escapeHtml,
+  getCurrentUser,
+  getPlayersMap,
+  getSelectedMatchday,
+  initials,
+  safeHexColor,
+} from './utils.js';
+
+export function renderLoginScreen(ui) {
+  const playersMap = getPlayersMap(ui.state);
+  const corePlayers = ui.state.players.filter((p) => !p.isReplacement);
+  const guests = ui.state.players.filter((p) => p.isReplacement);
+
+  if (ui.pinPlayerId) {
+    const p = playersMap.get(ui.pinPlayerId);
+    const isFirstTime = !p.hasPin;
+    const isLocked = Date.now() < ui.pinLockedUntil;
+    const lockSecs = Math.max(0, Math.ceil((ui.pinLockedUntil - Date.now()) / 1000));
+
+    let promptText = 'Voer je 4-cijferige pincode in.';
+    if (isFirstTime) {
+      promptText = ui.pinSetupFirst
+        ? 'Bevestig je nieuwe pincode.'
+        : 'Eerste keer — kies een 4-cijferige pincode.';
+    }
+
+    return `
+      <div class="login-page">
+        <div class="login-hero">
+          <img src="./assets/logo-beekers.png" alt="De Beekers" class="login-logo" />
+        </div>
+        <div class="login-box">
+          <div class="pin-header">
+            <div class="avatar avatar-lg pin-avatar" style="background:${safeHexColor(p.avatarColor)}" aria-hidden="true">${initials(p.name)}</div>
+            <h2 class="title-lg">${escapeHtml(p.name)}</h2>
+            <p class="muted mt-4">${promptText}</p>
+          </div>
+
+          <div class="pin-dots" aria-label="${ui.pinBuffer.length} van 4 cijfers ingevuld">
+            ${[0, 1, 2, 3].map((i) => `<div class="pin-dot ${i < ui.pinBuffer.length ? 'filled' : ''}"></div>`).join('')}
+          </div>
+          <div class="pin-error" role="alert">
+            ${isLocked ? `Te veel foute pogingen. Wacht ${lockSecs}s.` : escapeHtml(ui.pinError)}
+          </div>
+
+          <div class="pin-pad">
+            ${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button class="pin-key" data-pin-digit="${n}" ${isLocked ? 'disabled' : ''}>${n}</button>`).join('')}
+            <button class="pin-key pin-key-action" id="btn-pin-back">Terug</button>
+            <button class="pin-key" data-pin-digit="0" ${isLocked ? 'disabled' : ''}>0</button>
+            <button class="pin-key pin-key-action" id="btn-pin-del" aria-label="Wis cijfer">Wis</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  return `
+    <div class="login-page">
+      <div class="login-hero">
+        <img src="./assets/logo-beekers.png" alt="De Beekers" class="login-logo" />
+        <h1 class="login-title">${escapeHtml(CONFIG.APP_NAME)}</h1>
+        <p>${escapeHtml(CONFIG.APP_SUBTITLE)}</p>
+      </div>
+      <div class="login-box">
+        <div class="section-label">Aanmelden</div>
+        <h2 class="title-lg mt-2">Wie ben jij?</h2>
+
+        <div class="player-grid">
+          ${corePlayers.map((p) => `
+            <button class="player-tile" data-login-player="${escapeHtml(p.id)}">
+              <span class="avatar" style="background:${safeHexColor(p.avatarColor)}" aria-hidden="true">${initials(p.name)}</span>
+              <div>
+                <div class="player-tile-name">${escapeHtml(p.name)}</div>
+                <div class="player-tile-meta">${p.points} ptn</div>
+              </div>
+            </button>
+          `).join('')}
+        </div>
+
+        <div class="section-divider">
+          <div class="section-label mb-8">Gasten</div>
+          <div class="player-grid mt-0">
+            ${guests.map((p) => `
+              <button class="player-tile" data-login-player="${escapeHtml(p.id)}">
+                <span class="avatar" style="background:${safeHexColor(p.avatarColor)}" aria-hidden="true">${initials(p.name)}</span>
+                <div>
+                  <div class="player-tile-name">${escapeHtml(p.name)}</div>
+                  <div class="player-tile-meta">${p.points} ptn</div>
+                </div>
+              </button>
+            `).join('')}
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+export function renderCourtCard(m, playersMap, ui, isSwapMode = false) {
+  const teamA = (m.teamAIds || []).map((id) => playersMap.get(id)).filter(Boolean);
+  const teamB = (m.teamBIds || []).map((id) => playersMap.get(id)).filter(Boolean);
+  const isSingles = teamA.length === 1 && teamB.length === 1;
+  const typeLabel = isSingles ? 'Enkel' : 'Dubbel';
+  const diff = Math.abs((m.teamARating || 0) - (m.teamBRating || 0));
+  const bal = getBalanceBadge(diff);
+  const courtTitle =
+    m.courtNumber === 1
+      ? `Court 1 · ${typeLabel} · Philippe-Chatrier`
+      : `Court 2 · ${typeLabel} · Suzanne-Lenglen`;
+
+  const scoreEval = m.completed ? evaluateMatchScore(m) : null;
+  const aWon = Boolean(scoreEval?.aWon);
+  const bWon = Boolean(scoreEval?.bWon);
+
+  const renderPlayerRow = (p) => {
+    const selected = isSwapMode && ui.swapFirstPlayerId === p.id;
+    if (isSwapMode) {
+      return `
+        <button class="court-player-row swap-clickable ${selected ? 'swap-selected' : ''}" data-swap-player="${escapeHtml(p.id)}" data-swap-round="${m.roundNumber}">
+          <span>${escapeHtml(p.shortName)}</span>
+          <span class="court-player-pts">${p.points}</span>
+        </button>
+      `;
+    }
+    return `
+      <div class="court-player-row">
+        <span>${escapeHtml(p.shortName)}</span>
+        <span class="court-player-pts">${p.points}</span>
+      </div>
+    `;
+  };
+
+  return `
+    <div class="court-card">
+      <div class="court-lines">
+        <div class="court-top">
+          <span class="court-name">${courtTitle}</span>
+          <span class="court-diff">${bal.label} (Δ${diff})</span>
+        </div>
+
+        <div class="court-teams">
+          <div class="court-team ${aWon ? 'winner' : ''}">
+            ${teamA.map(renderPlayerRow).join('')}
+            <div class="court-team-total">
+              <span>${isSingles ? 'Speler A' : 'Duo A'}</span>
+              <span>${m.teamARating} ptn</span>
+            </div>
+          </div>
+
+          <div class="court-vs">
+            ${m.completed
+              ? scoreEval.sets.length > 1
+                ? `<div class="score-pill score-pill-multi">${scoreEval.sets.map((s) => `<span>${s.a}–${s.b}</span>`).join('')}</div>`
+                : `<div class="score-pill">${scoreEval.sets[0].a} – ${scoreEval.sets[0].b}</div>`
+              : `<div class="vs-pill">VS</div>`}
+          </div>
+
+          <div class="court-team ${bWon ? 'winner' : ''}">
+            ${teamB.map(renderPlayerRow).join('')}
+            <div class="court-team-total">
+              <span>${isSingles ? 'Speler B' : 'Duo B'}</span>
+              <span>${m.teamBRating} ptn</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="court-footer">
+          <button class="btn-court" data-edit-score="${escapeHtml(m.id)}">
+            ${m.completed ? 'Score aanpassen' : 'Uitslag invullen'}
+          </button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+export function renderWoensdagTab(ui) {
+  const md = getSelectedMatchday(ui);
+  const user = getCurrentUser(ui);
+  const playersMap = getPlayersMap(ui.state);
+  const corePlayers = ui.state.players.filter((p) => !p.isReplacement);
+  const guestPlayers = ui.state.players.filter((p) => p.isReplacement);
+
+  const dayMatches = md ? ui.state.matches.filter((m) => m.matchdayId === md.id) : [];
+  const rounds = [...new Set(dayMatches.map((m) => m.roundNumber))].sort((a, b) => a - b);
+  const dayAwards = md ? ui.state.awards.filter((a) => a.matchdayId === md.id) : [];
+  const hasAnyScore = dayMatches.some((m) => m.completed);
+
+  const rsvpMap = md?.rsvp || {};
+  const myStatus = rsvpMap[user.id] || (md?.attendingPlayerIds.includes(user.id) ? 'yes' : null);
+  const attendingCount = md ? md.attendingPlayerIds.length : 0;
+  const canShuffle = [4, 6, 8].includes(attendingCount);
+  const absentNames = corePlayers
+    .filter((p) => rsvpMap[p.id] === 'no')
+    .map((p) => p.shortName);
+
+  return `
+    <div class="matchday-bar">
+      <select class="matchday-select" id="select-matchday" aria-label="Kies speeldag">
+        ${ui.state.matchdays.map((m) => `
+          <option value="${escapeHtml(m.id)}" ${m.id === md?.id ? 'selected' : ''}>
+            ${escapeHtml(cleanMatchdayLabel(m.label))}
+          </option>
+        `).join('')}
+      </select>
+      <button class="btn btn-outline btn-sm" id="btn-new-matchday">+ Woensdag</button>
+    </div>
+
+    ${md ? `
+      <section class="rsvp-card">
+        <div>
+          <div class="section-label">Jouw deelname</div>
+          <div class="rsvp-prompt">
+            Speel je mee op ${escapeHtml(cleanMatchdayLabel(md.label).toLowerCase())}?
+          </div>
+          <div class="muted text-xs mt-2">
+            Zodra 8 spelers aanwezig zijn, start de loting automatisch.
+          </div>
+        </div>
+        <div class="rsvp-toggle" role="group" aria-label="Aanwezigheid bevestigen">
+          <button class="rsvp-btn ${myStatus === 'yes' ? 'active-yes' : ''}" data-my-rsvp="yes">Aanwezig</button>
+          <button class="rsvp-btn ${myStatus === 'no' ? 'active-no' : ''}" data-my-rsvp="no">Afwezig</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-header">
+          <div>
+            <div class="section-label">Aanwezigheid</div>
+            <h2 class="card-title">${attendingCount} van 8 spelers bevestigd</h2>
+          </div>
+          <span class="tag ${canShuffle ? 'tag-green' : 'tag-neutral'}">
+            ${attendingCount === 8
+              ? 'Compleet'
+              : attendingCount === 6
+                ? '6/8 · dubbel + enkel'
+                : attendingCount === 4
+                  ? '4/8 · 1 dubbel'
+                  : `Nog ${8 - attendingCount} nodig`}
+          </span>
+        </div>
+
+        <div class="attendance-grid">
+          ${corePlayers.map((p) => {
+            const st = rsvpMap[p.id] || (md.attendingPlayerIds.includes(p.id) ? 'yes' : 'pending');
+            return `
+              <button class="player-chip status-${st}" data-toggle-attend="${escapeHtml(p.id)}" aria-pressed="${st === 'yes'}">
+                <span>${escapeHtml(p.shortName)}</span>
+                <span class="chip-pts">${p.points}</span>
+              </button>
+            `;
+          }).join('')}
+        </div>
+
+        ${absentNames.length > 0 ? `
+          <div class="muted text-xs mt-10">
+            Afwezig: ${escapeHtml(absentNames.join(', '))}
+          </div>
+        ` : ''}
+
+        <div class="section-divider-sm">
+          <div class="section-label mb-8">Gasten</div>
+          <div class="attendance-list">
+            ${guestPlayers.map((p) => {
+              const on = md.attendingPlayerIds.includes(p.id);
+              return `
+                <button class="player-chip ${on ? 'status-yes' : ''}" data-toggle-attend="${escapeHtml(p.id)}" aria-pressed="${on}">
+                  <span>${escapeHtml(p.name)}</span>
+                  <span class="chip-pts">${p.points}</span>
+                </button>
+              `;
+            }).join('')}
+            <button class="player-chip player-chip-add" id="btn-open-guest-modal">
+              + Gast toevoegen
+            </button>
+          </div>
+        </div>
+      </section>
+
+      ${rounds.length === 0 ? `
+        <section class="card empty-card">
+          <h3 class="card-title">Wachten op de loting</h3>
+          <p class="muted mt-6">
+            ${attendingCount === 8
+              ? 'Alle 8 spelers zijn bevestigd.'
+              : attendingCount === 6
+                ? 'Met 6 aanwezige spelers kan je 2 wedstrijden voorstellen (1 dubbel en 1 enkel).'
+                : attendingCount === 4
+                  ? 'Met 4 aanwezige spelers kan je 1 dubbelwedstrijd voorstellen.'
+                  : `De loting start automatisch bij 8 spelers (nu ${attendingCount}/8). Bij 4 of 6 spelers kan je ook handmatig een voorstel maken.`}
+          </p>
+          ${canShuffle ? `
+            <button class="btn btn-clay mt-14" id="btn-shuffle-round-1">
+              ${attendingCount === 8
+                ? 'Loting starten'
+                : attendingCount === 6
+                  ? 'Stel dubbel & enkel voor'
+                  : 'Stel 1 dubbel voor'}
+            </button>
+          ` : ''}
+        </section>
+      ` : `
+        ${rounds.map((roundNum) => {
+          const roundMatches = dayMatches
+            .filter((m) => m.roundNumber === roundNum)
+            .sort((a, b) => a.courtNumber - b.courtNumber);
+          const isSwapMode = ui.swapRoundNumber === roundNum;
+
+          return `
+            <div class="stack-10">
+              <div class="round-header">
+                <div class="section-label">Ronde ${roundNum}</div>
+                <div class="row-gap-6">
+                  <button class="btn ${isSwapMode ? 'btn-clay' : 'btn-outline'} btn-sm" data-toggle-swap="${roundNum}">
+                    ${ICONS.swap} ${isSwapMode ? 'Klaar' : 'Wissel'}
+                  </button>
+                  <button class="btn btn-outline btn-sm" data-reshuffle-round="${roundNum}" ${!canShuffle ? 'disabled' : ''}>
+                    Herloot
+                  </button>
+                </div>
+              </div>
+              ${isSwapMode ? `
+                <div class="tag tag-gold swap-banner">
+                  ${ui.swapFirstPlayerId
+                    ? `Kies de 2e speler om te ruilen met ${escapeHtml(playersMap.get(ui.swapFirstPlayerId)?.shortName || '')}`
+                    : 'Tik op 2 spelers op de courts om ze te wisselen.'}
+                </div>
+              ` : ''}
+              ${roundMatches.map((m) => renderCourtCard(m, playersMap, ui, isSwapMode)).join('')}
+            </div>
+          `;
+        }).join('')}
+
+        <div class="action-bar">
+          <button class="btn btn-outline btn-sm" id="btn-shuffle-next-round" ${!canShuffle ? 'disabled' : ''}>
+            + Ronde ${rounds[rounds.length - 1] + 1}
+          </button>
+          <button class="btn btn-green btn-sm ml-auto" id="btn-share-draw">
+            ${ICONS.share} Deel loting
+          </button>
+          ${hasAnyScore ? `
+            <button class="btn btn-outline btn-sm" id="btn-share-recap">
+              Deel uitslagen
+            </button>
+          ` : ''}
+        </div>
+      `}
+
+      <section class="card">
+        <div class="card-header">
+          <div>
+            <div class="section-label">Na de match</div>
+            <h2 class="card-title">Awards van de avond</h2>
+          </div>
+          ${(() => {
+            const isPresent = md.attendingPlayerIds.includes(user.id);
+            const myAward = dayAwards.find((a) => a.awardedBy === user.id);
+            if (!isPresent) {
+              return `<span class="tag tag-neutral">Enkel voor aanwezigen</span>`;
+            }
+            if (myAward) {
+              return `<span class="tag tag-green">Jouw stem gebruikt (1/1)</span>`;
+            }
+            return `<button class="btn btn-outline btn-sm" id="btn-open-award-modal">+ Kies 1 award</button>`;
+          })()}
+        </div>
+        ${dayAwards.length === 0 ? `
+          <p class="muted m-0">
+            Elke aanwezige speler mag 1 award uitreiken — kies dus wijs!
+          </p>
+        ` : dayAwards.map((aw) => {
+          const def = FUNNY_AWARDS.find((x) => x.key === aw.awardKey);
+          const p = playersMap.get(aw.playerId);
+          const giver = aw.awardedBy ? playersMap.get(aw.awardedBy) : null;
+          const canDelete = user.isAdmin || aw.awardedBy === user.id;
+          if (!def || !p) return '';
+          return `
+            <div class="award-item">
+              <div class="row-gap-10">
+                <span class="award-emoji" aria-hidden="true">${def.emoji}</span>
+                <div>
+                  <div class="award-item-title">${escapeHtml(def.title)} — <span class="text-clay">${escapeHtml(p.name)}</span></div>
+                  <div class="muted text-xs">
+                    ${aw.note ? `"${escapeHtml(aw.note)}" · ` : ''}
+                    ${def.fantasyPoints >= 0 ? `+${def.fantasyPoints}` : def.fantasyPoints} pt
+                    ${giver ? ` · door ${escapeHtml(giver.shortName)}` : ''}
+                  </div>
+                </div>
+              </div>
+              ${canDelete ? `<button class="btn-ghost" data-delete-award="${escapeHtml(aw.id)}" aria-label="Verwijderen">✕</button>` : ''}
+            </div>
+          `;
+        }).join('')}
+      </section>
+    ` : ''}
+  `;
+}
+
+export function renderFantasyTab(ui) {
+  const md = getSelectedMatchday(ui);
+  const playersMap = getPlayersMap(ui.state);
+
+  if (!md) return `<div class="card"><p class="muted">Geen speeldag gevonden.</p></div>`;
+
+  const closed = isFantasyClosed(md, new Date(), ui.state.matches);
+  const deadlineText = getFantasyDeadlineLabel(md, new Date(), ui.state.matches);
+  const totalCost = ui.draftPickedIds.reduce(
+    (sum, id) => sum + (playersMap.get(id)?.points || 0),
+    0
+  );
+  const remaining = CONFIG.FANTASY_BUDGET - totalCost;
+  const pct = Math.min(100, Math.round((totalCost / CONFIG.FANTASY_BUDGET) * 100));
+  const validation = validateFantasyPick(ui.draftPickedIds, ui.draftCaptainId, playersMap);
+
+  const user = getCurrentUser(ui);
+  const hasDraftConfidence = Boolean(
+    user && ui.draftCaptainId === user.id && ui.draftPickedIds.includes(user.id)
+  );
+  const hasSavedMyPick = ui.state.fantasyPicks.some(
+    (fp) => fp.matchdayId === md.id && fp.managerId === user?.id
+  );
+  const dayPicks = ui.state.fantasyPicks.filter((fp) => fp.matchdayId === md.id);
+  const hasSubmittedScores = ui.state.matches.some((m) => m.matchdayId === md.id && m.completed);
+  const playerScores = calculateMatchdayPlayerScores(md.id, ui.state.matches, ui.state.awards);
+  const scout = computeFantasyScout(
+    ui.state.players,
+    ui.state.matchdays,
+    ui.state.matches,
+    ui.state.awards,
+    md.attendingPlayerIds
+  );
+
+  const sortedPlayers = [...ui.state.players].sort((a, b) => {
+    const aAtt = md.attendingPlayerIds.includes(a.id) ? 0 : 1;
+    const bAtt = md.attendingPlayerIds.includes(b.id) ? 0 : 1;
+    return aAtt - bAtt || b.points - a.points;
+  });
+
+  return `
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <div class="section-label">${escapeHtml(cleanMatchdayLabel(md.label))}</div>
+          <h2 class="card-title">
+            Jouw Fantasy Ploeg
+            ${hasSavedMyPick ? `<span class="tag tag-green tag-inline">Opgeslagen ✓</span>` : ''}
+          </h2>
+        </div>
+        <span class="tag ${closed ? 'tag-clay' : 'tag-green'}">
+          ${escapeHtml(deadlineText)}
+        </span>
+      </div>
+
+      <div class="budget-box">
+        <div class="budget-top">
+          <div>
+            <div class="budget-label">Budget</div>
+            <div class="budget-num">${totalCost} / ${CONFIG.FANTASY_BUDGET} ptn</div>
+          </div>
+          <div class="text-right">
+            <div class="budget-label">Spelers (min 2, max ${CONFIG.FANTASY_MAX_SQUAD_SIZE})</div>
+            <div class="budget-num">${ui.draftPickedIds.length} / ${CONFIG.FANTASY_MAX_SQUAD_SIZE}</div>
+          </div>
+        </div>
+        <div class="budget-bar-bg">
+          <div class="budget-bar-fill ${totalCost > CONFIG.FANTASY_BUDGET ? 'over' : ''}" style="width:${pct}%"></div>
+        </div>
+        <div class="budget-note">
+          ${remaining >= 0
+            ? `Nog ${remaining} ptn over · Tik op C voor je kapitein (2x punten)`
+            : `Je zit ${Math.abs(remaining)} ptn boven het budget`}
+        </div>
+        ${hasDraftConfidence ? `
+          <div class="confidence-note">
+            💪 Confidence Booster actief: +${FANTASY_RULES.CONFIDENCE_BOOSTER_BONUS} extra ptn als je speelt!
+          </div>
+        ` : ''}
+        <details class="rules-details">
+          <summary>Puntentelling bekijken</summary>
+          <div class="rules-mini-grid">
+            <span>Gespeeld</span><strong>+${FANTASY_RULES.PLAYED}</strong>
+            <span>Winst / Gelijk</span><strong>+${FANTASY_RULES.WIN} / +${FANTASY_RULES.DRAW}</strong>
+            <span>Per set / game</span><strong>+${FANTASY_RULES.PER_SET_WON} / +${FANTASY_RULES.PER_GAME_WON}</strong>
+            <span>Bagel / Reuzendoder</span><strong>+${FANTASY_RULES.BAGEL_BONUS} / +${FANTASY_RULES.GIANT_KILLER_BONUS}</strong>
+            <span>Kapitein / Zelf C</span><strong>2x / +${FANTASY_RULES.CONFIDENCE_BOOSTER_BONUS}</strong>
+          </div>
+        </details>
+      </div>
+
+      ${scout.goldenTip ? `
+        <div class="scout-tip-box" role="note">
+          <span aria-hidden="true" class="scout-emoji">💡</span>
+          <div>
+            <div class="scout-title">Gouden Vorm-Tip: ${escapeHtml(scout.goldenTip.player.name)}</div>
+            <div class="muted text-xs">
+              Gem. <strong>${scout.goldenTip.avgForm} pt</strong> (${scout.goldenTip.sampleWeeks} wk) voor <strong>${scout.goldenTip.player.points} ptn</strong> · Waarde-index <strong>${scout.goldenTip.valueIndex}</strong>
+            </div>
+          </div>
+        </div>
+      ` : ''}
+
+      <div class="fantasy-list">
+        ${sortedPlayers.map((p) => {
+          const picked = ui.draftPickedIds.includes(p.id);
+          const isCap = ui.draftCaptainId === p.id;
+          const attending = md.attendingPlayerIds.includes(p.id);
+          const tooExpensive = !picked && (p.points > remaining || ui.draftPickedIds.length >= CONFIG.FANTASY_MAX_SQUAD_SIZE);
+          const livePts = playerScores.get(p.id)?.total;
+          const form = scout.metricsById.get(p.id);
+
+          return `
+            <div class="fantasy-row ${picked ? 'picked' : ''} ${tooExpensive && !closed ? 'too-expensive' : ''}">
+              <button class="fantasy-row-left" data-toggle-fantasy-player="${escapeHtml(p.id)}" ${closed ? 'disabled' : ''}>
+                <span class="avatar" style="background:${safeHexColor(p.avatarColor)}" aria-hidden="true">${initials(p.name)}</span>
+                <div>
+                  <div class="fantasy-player-name">
+                    ${escapeHtml(p.name)}
+                    ${!attending ? `<span class="muted fantasy-absent">(niet aanwezig)</span>` : ''}
+                  </div>
+                  <div class="fantasy-meta">
+                    <span class="tag tag-clay">${p.points} ptn</span>
+                    ${p.isReplacement ? `<span class="tag tag-neutral">Gast</span>` : ''}
+                    ${form?.sampleWeeks > 0 ? `<span class="muted text-xxs">gem. ${form.avgForm} pt</span>` : ''}
+                    ${livePts !== undefined ? `<span class="tag tag-green">${livePts} pt</span>` : ''}
+                  </div>
+                </div>
+              </button>
+
+              ${picked ? `
+                <button
+                  class="captain-btn ${isCap ? 'active' : ''}"
+                  data-set-captain="${escapeHtml(p.id)}"
+                  aria-label="Maak ${escapeHtml(p.name)} Kapitein"
+                  aria-pressed="${isCap}"
+                  title="Kapitein (2x punten)"
+                  ${closed ? 'disabled' : ''}
+                >C</button>
+              ` : `
+                <button class="btn btn-outline btn-sm" data-toggle-fantasy-player="${escapeHtml(p.id)}" ${closed || tooExpensive ? 'disabled' : ''}>
+                  Kies
+                </button>
+              `}
+            </div>
+          `;
+        }).join('')}
+      </div>
+
+      ${!closed ? `
+        <div class="mt-14">
+          ${!validation.valid ? `<div class="muted validation-msg">${escapeHtml(validation.error)}</div>` : ''}
+          <button class="btn btn-clay btn-block" id="btn-save-fantasy" ${!validation.valid ? 'disabled' : ''}>
+            Ploeg opslaan
+          </button>
+        </div>
+      ` : ''}
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <h2 class="card-title">Ploegen (${dayPicks.length})</h2>
+      </div>
+      ${dayPicks.length === 0 ? `
+        <p class="muted m-0">Nog geen ploegen ingediend voor deze woensdag.</p>
+      ` : !hasSubmittedScores ? `
+        <p class="muted m-0">
+          Ingediend door: <strong>${dayPicks.map((fp) => escapeHtml(playersMap.get(fp.managerId)?.shortName || '')).join(', ')}</strong>.
+          Alle ingediende ploegen worden zichtbaar zodra de uitslagen zijn ingevuld.
+        </p>
+      ` : `
+        <div class="stack-8">
+          ${dayPicks
+            .map((fp) => ({
+              fp,
+              manager: playersMap.get(fp.managerId),
+              score: calculateManagerMatchdayScore(fp, playerScores),
+            }))
+            .sort((a, b) => b.score.total - a.score.total)
+            .map(({ fp, manager, score }) => `
+              <div class="list-card">
+                <div class="list-card-top">
+                  <strong>${escapeHtml(manager?.name || fp.managerId)}</strong>
+                  <span class="tag tag-gold">${score.total} ptn</span>
+                </div>
+                <div class="chip-wrap">
+                  ${score.playerDetails.map((d) => {
+                    const p = playersMap.get(d.playerId);
+                    return `
+                      <span class="tag ${d.isCaptain ? 'tag-green' : 'tag-neutral'}">
+                        ${d.isCaptain ? '(C) ' : ''}${escapeHtml(p?.shortName || d.playerId)} · ${d.finalPoints}
+                      </span>
+                    `;
+                  }).join('')}
+                  ${score.confidenceBoosterPoints > 0 ? `
+                    <span class="tag tag-gold">💪 Confidence +${score.confidenceBoosterPoints}</span>
+                  ` : ''}
+                </div>
+                <details class="breakdown-details">
+                  <summary>Bekijk puntendetails</summary>
+                  <div class="breakdown-list">
+                    ${score.playerDetails.map((d) => {
+                      const p = playersMap.get(d.playerId);
+                      const parts = (playerScores.get(d.playerId)?.breakdown || [])
+                        .map((b) => `${b.label} (${b.points >= 0 ? `+${b.points}` : b.points})`)
+                        .join(', ');
+                      return `<div><strong>${escapeHtml(p?.shortName || d.playerId)}${d.isCaptain ? ' (2x)' : ''}:</strong> ${escapeHtml(parts || '0 pt')}</div>`;
+                    }).join('')}
+                    ${score.confidenceBoosterPoints > 0 ? `
+                      <div><strong>💪 Confidence Booster:</strong> +${score.confidenceBoosterPoints} pt (jezelf als kapitein)</div>
+                    ` : ''}
+                  </div>
+                </details>
+              </div>
+            `).join('')}
+        </div>
+      `}
+    </section>
+
+    <section class="card">
+      <div class="section-label mb-8">Puntentelling</div>
+      <div class="muted rules-full-grid">
+        <span>Gespeeld</span><strong>+${FANTASY_RULES.PLAYED}</strong>
+        <span>Gewonnen match</span><strong>+${FANTASY_RULES.WIN}</strong>
+        <span>Gelijkspel</span><strong>+${FANTASY_RULES.DRAW}</strong>
+        <span>Per gewonnen set</span><strong>+${FANTASY_RULES.PER_SET_WON}</strong>
+        <span>Per gewonnen game</span><strong>+${FANTASY_RULES.PER_GAME_WON}</strong>
+        <span>Bagel (6-0)</span><strong>+${FANTASY_RULES.BAGEL_BONUS}</strong>
+        <span>Reuzendoder (≥10 ptn verschil)</span><strong>+${FANTASY_RULES.GIANT_KILLER_BONUS}</strong>
+        <span>Kapitein (C)</span><strong>2x punten</strong>
+        <span>Confidence Booster (jezelf als C)</span><strong>+${FANTASY_RULES.CONFIDENCE_BOOSTER_BONUS}</strong>
+        <span>Grappige awards</span><strong>-2 tot +3</strong>
+      </div>
+    </section>
+  `;
+}
+
+export function renderStandTab(ui) {
+  const fantasyBoard = buildFantasyLeaderboard(
+    ui.state.players,
+    ui.state.matchdays,
+    ui.state.matches,
+    ui.state.fantasyPicks,
+    ui.state.awards
+  );
+  const tennisStats = computePlayerStats(
+    ui.state.players,
+    ui.state.matches,
+    ui.state.fantasyPicks,
+    ui.state.awards,
+    ui.state.matchdays
+  );
+
+  return `
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <div class="section-label">Op het gravel</div>
+          <h2 class="card-title">Tennis Klassement</h2>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="rg-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Speler</th>
+              <th class="text-center">W-G-V</th>
+              <th class="text-center">Sets</th>
+              <th class="text-right">Win%</th>
+              <th class="text-right">Saldo</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${tennisStats.map((st, idx) => `
+              <tr>
+                <td><span class="rank-num">${idx + 1}</span></td>
+                <td>
+                  <div class="row-gap-8">
+                    <span class="avatar avatar-sm" style="background:${safeHexColor(st.player.avatarColor)}" aria-hidden="true">${initials(st.player.name)}</span>
+                    <span>
+                      <strong>${escapeHtml(st.player.shortName)}</strong>
+                      ${st.player.isReplacement ? ` <span class="tag tag-neutral tag-tiny">Gast</span>` : ''}
+                    </span>
+                  </div>
+                </td>
+                <td class="text-center">${st.wins}-${st.draws}-${st.losses}</td>
+                <td class="text-center muted">${st.setsWon}-${st.setsLost}</td>
+                <td class="text-right cell-win">${st.winPct}%</td>
+                <td class="text-right muted">${st.gameDiff > 0 ? `+${st.gameDiff}` : st.gameDiff}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <div class="section-label">Seizoen</div>
+          <h2 class="card-title">Fantasy Klassement</h2>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="rg-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Manager</th>
+              <th class="text-right">Laatste</th>
+              <th class="text-right">Best</th>
+              <th class="text-right">Totaal</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${fantasyBoard.map((row, idx) => `
+              <tr>
+                <td><span class="rank-num ${idx === 0 && row.totalPoints > 0 ? 'rank-1' : ''}">${idx + 1}</span></td>
+                <td>
+                  <div class="row-gap-8">
+                    <span class="avatar avatar-sm" style="background:${safeHexColor(row.player.avatarColor)}" aria-hidden="true">${initials(row.player.name)}</span>
+                    <strong>${escapeHtml(row.player.shortName)}</strong>
+                  </div>
+                </td>
+                <td class="text-right muted">${row.lastWeekPoints}</td>
+                <td class="text-right muted">${row.bestWeek}</td>
+                <td class="text-right cell-total">${row.totalPoints}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  `;
+}
+
+export function renderStatsTab(ui) {
+  const playerStats = computePlayerStats(
+    ui.state.players,
+    ui.state.matches,
+    ui.state.fantasyPicks,
+    ui.state.awards,
+    ui.state.matchdays
+  );
+  const funnyHighlights = computeFunnyHighlights(playerStats);
+
+  return `
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <div class="section-label">Prijzenkast</div>
+          <h2 class="card-title">Hall of Fame</h2>
+        </div>
+      </div>
+      <div class="funny-grid">
+        ${funnyHighlights.map((h) => `
+          <div class="funny-card">
+            <div class="funny-title"><span>${h.emoji}</span><span>${escapeHtml(h.title)}</span></div>
+            <div class="muted text-xxs">${escapeHtml(h.subtitle)}</div>
+            <div class="funny-winner">${escapeHtml(h.winner)}</div>
+            <div class="funny-metric">${escapeHtml(h.metric)}</div>
+          </div>
+        `).join('')}
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <div class="section-label">Spelers</div>
+          <h2 class="card-title">Profielen & partners</h2>
+        </div>
+      </div>
+      <div class="stack-8">
+        ${playerStats.map((st) => `
+          <div class="list-card">
+            <div class="list-card-top">
+              <div class="row-gap-10">
+                <span class="avatar" style="background:${safeHexColor(st.player.avatarColor)}" aria-hidden="true">${initials(st.player.name)}</span>
+                <div>
+                  <div class="profile-name">${escapeHtml(st.player.name)}</div>
+                  <div class="muted text-xs">
+                    ${st.player.points} ptn · ${st.played} matchen (${st.wins}W / ${st.losses}V)
+                  </div>
+                </div>
+              </div>
+              <span class="tag tag-green">${st.winPct}%</span>
+            </div>
+            <div class="profile-stats">
+              <span>Sets: <strong>${st.setsWon}–${st.setsLost}</strong></span>
+              <span>Beste partner: <strong>${st.bestPartner ? `${escapeHtml(st.bestPartner.player.shortName)} (${st.bestPartner.wins}/${st.bestPartner.played})` : '—'}</strong></span>
+              <span>Reeks: <strong>${st.bestStreak}</strong></span>
+              <span>Reuzendoder: <strong>${st.giantKillerWins}x</strong></span>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    </section>
+  `;
+}

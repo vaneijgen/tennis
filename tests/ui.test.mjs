@@ -1,0 +1,178 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+  cssAttrEscape,
+  escapeHtml,
+  initials,
+  safeHexColor,
+  safeTennisStatsId,
+} from '../js/ui/utils.js';
+import {
+  renderFantasyTab,
+  renderLoginScreen,
+  renderStandTab,
+  renderStatsTab,
+  renderWoensdagTab,
+} from '../js/ui/views.js';
+import { renderModal } from '../js/ui/modals.js';
+
+function makeHostileUi() {
+  const evilName = `<img src=x onerror="alert(1)">`;
+  const evilId = `p" onclick="evil()`;
+  const evilColor = `#000"><script>evil()</script>`;
+  const evilTsId = `123" onmouseover="evil()`;
+  const evilNote = `<svg onload=alert(2)>`;
+
+  const players = [
+    {
+      id: evilId,
+      name: evilName,
+      shortName: evilName,
+      points: 30,
+      tennisstatsId: evilTsId,
+      isReplacement: false,
+      isAdmin: true,
+      hasPin: true,
+      avatarColor: evilColor,
+    },
+    {
+      id: 'safe-1',
+      name: 'Bert Croimans',
+      shortName: 'Bert',
+      points: 20,
+      tennisstatsId: '1026569',
+      isReplacement: true,
+      isAdmin: false,
+      hasPin: false,
+      avatarColor: '#C85A2D',
+    },
+  ];
+  const matchdays = [
+    {
+      id: `md" data-x="1`,
+      date: '2026-12-23',
+      label: `Woensdag 23 dec <script>x</script>`,
+      status: 'open',
+      attendingPlayerIds: [evilId, 'safe-1'],
+      rsvp: { [evilId]: 'yes', 'safe-1': 'yes' },
+    },
+  ];
+  const matches = [
+    {
+      id: `m" onclick="bad()`,
+      matchdayId: matchdays[0].id,
+      roundNumber: 1,
+      courtNumber: 1,
+      teamAIds: [evilId],
+      teamBIds: ['safe-1'],
+      teamARating: 30,
+      teamBRating: 20,
+      scoreA: 6,
+      scoreB: 4,
+      sets: [{ a: 6, b: 4 }],
+      completed: true,
+    },
+  ];
+  const awards = [
+    {
+      id: `aw" onclick="bad()`,
+      matchdayId: matchdays[0].id,
+      awardKey: 'derde_helft',
+      playerId: evilId,
+      awardedBy: evilId,
+      note: evilNote,
+    },
+  ];
+  const fantasyPicks = [
+    {
+      id: 'fp-1',
+      matchdayId: matchdays[0].id,
+      managerId: evilId,
+      pickedPlayerIds: [evilId, 'safe-1'],
+      captainId: evilId,
+      totalCost: 50,
+    },
+  ];
+
+  return {
+    state: {
+      mode: 'supabase',
+      lastSyncedAt: '2026-12-19T09:00:00Z',
+      players,
+      matchdays,
+      matches,
+      fantasyPicks,
+      awards,
+    },
+    currentUserId: evilId,
+    activeTab: 'woensdag',
+    selectedMatchdayId: matchdays[0].id,
+    pinPlayerId: null,
+    pinBuffer: '',
+    pinSetupFirst: null,
+    pinError: `<script>pin</script>`,
+    pinLockedUntil: 0,
+    swapRoundNumber: 1,
+    swapFirstPlayerId: evilId,
+    draftPickedIds: [evilId, 'safe-1'],
+    draftCaptainId: evilId,
+    draftMatchdayId: matchdays[0].id,
+    pushSubscribed: true,
+    modal: null,
+  };
+}
+
+function assertNoUnescapedInjection(html, label) {
+  assert.equal(html.includes('<img src=x'), false, `${label}: raw <img> injected`);
+  assert.equal(html.includes('<script>'), false, `${label}: raw <script> injected`);
+  assert.equal(html.includes('<svg onload='), false, `${label}: raw <svg onload> injected`);
+  assert.equal(html.includes('onclick="evil()'), false, `${label}: unescaped onclick attr`);
+  assert.equal(html.includes('onclick="bad()'), false, `${label}: unescaped onclick attr`);
+  assert.equal(html.includes('onmouseover="evil()'), false, `${label}: unescaped onmouseover attr`);
+}
+
+test('UI utils: escapeHtml, initials, safeHexColor, safeTennisStatsId & cssAttrEscape', () => {
+  assert.equal(escapeHtml(`<a href="x">'&`), '&lt;a href=&quot;x&quot;&gt;&#39;&amp;');
+  assert.equal(initials('<script> <img'), '&lt;&lt;');
+  assert.equal(safeHexColor('#0F4C3A'), '#0F4C3A');
+  assert.equal(safeHexColor('#000"><script>'), '#0F4C3A');
+  assert.equal(safeTennisStatsId('1209805'), '1209805');
+  assert.equal(safeTennisStatsId('123" evil'), '');
+  assert.equal(cssAttrEscape('a"b\\c').includes('\\"'), true);
+});
+
+test('Alle views escapen vijandige speler-/datum-/award-invoer (XSS & attribute injection)', () => {
+  const ui = makeHostileUi();
+
+  assertNoUnescapedInjection(renderLoginScreen(ui), 'Login grid');
+  assertNoUnescapedInjection(renderLoginScreen({ ...ui, pinPlayerId: ui.currentUserId }), 'PIN screen');
+  assertNoUnescapedInjection(renderWoensdagTab(ui), 'Woensdag tab');
+  assertNoUnescapedInjection(renderFantasyTab(ui), 'Fantasy tab');
+  assertNoUnescapedInjection(renderStandTab(ui), 'Stand tab');
+  assertNoUnescapedInjection(renderStatsTab(ui), 'Stats tab');
+});
+
+test('Alle 6 modals renderen schoon en escapen vijandige payloads', () => {
+  const ui = makeHostileUi();
+  const modals = [
+    { type: 'score', payload: { matchId: ui.state.matches[0].id, sets: [{ a: 6, b: 4 }, { a: 2, b: 3 }], activeSetIdx: 1 } },
+    { type: 'award', payload: {} },
+    { type: 'addGuest', payload: {} },
+    { type: 'newMatchday', payload: {} },
+    { type: 'settings', payload: {} },
+    { type: 'confirm', payload: { title: '<script>t</script>', message: '<img src=x onerror=1>', confirmLabel: '<b>OK</b>', confirmTone: 'btn-clay" onclick="evil()' } },
+  ];
+
+  for (const modal of modals) {
+    const html = renderModal({ ...ui, modal });
+    assert.ok(html.length > 50, `Modal ${modal.type} returned empty HTML`);
+    assertNoUnescapedInjection(html, `Modal ${modal.type}`);
+  }
+
+  // Settings modal must show active push state and valid tennisstats link only for digits-only ID
+  const settingsHtml = renderModal({ ...ui, modal: { type: 'settings', payload: {} } });
+  assert.match(settingsHtml, /Aan op toestel/);
+  assert.match(settingsHtml, /tennisstats\.be\/speler\/1026569/);
+  assert.equal(settingsHtml.includes('tennisstats.be/speler/123'), false);
+});

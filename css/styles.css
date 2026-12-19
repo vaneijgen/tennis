@@ -1264,6 +1264,167 @@ body.is-busy .player-chip {
   background: var(--rg-green);
 }
 
+/* ============================================================
+   Utility & Extracted Component Classes (replaces inline styles)
+   ============================================================ */
+.m-0 { margin: 0; }
+.mt-0 { margin-top: 0; }
+.mt-2 { margin-top: 2px; }
+.mt-4 { margin-top: 4px; }
+.mt-6 { margin-top: 6px; }
+.mt-10 { margin-top: 10px; }
+.mt-12 { margin-top: 12px; }
+.mt-14 { margin-top: 14px; }
+.mb-4 { margin-bottom: 4px; }
+.mb-6 { margin-bottom: 6px; }
+.mb-8 { margin-bottom: 8px; }
+.mb-12 { margin-bottom: 12px; }
+.mb-14 { margin-bottom: 14px; }
+.mb-16 { margin-bottom: 16px; }
+.ml-auto { margin-left: auto; }
+.flex-1 { flex: 1; }
+.flex-2 { flex: 2; }
+.fw-700 { font-weight: 700; }
+.text-sm { font-size: 13px; }
+.text-xs { font-size: 12px; }
+.text-xxs { font-size: 11px; }
+.text-center { text-align: center; }
+.text-right { text-align: right; }
+.text-green { color: var(--rg-green); }
+.text-clay { color: var(--rg-clay-dark); }
+.wrap { flex-wrap: wrap; }
+
+.stack-8 { display: flex; flex-direction: column; gap: 8px; }
+.stack-10 { display: flex; flex-direction: column; gap: 10px; }
+.row-gap-6 { display: flex; align-items: center; gap: 6px; }
+.row-gap-8 { display: flex; align-items: center; gap: 8px; }
+.row-gap-10 { display: flex; align-items: center; gap: 10px; }
+.chip-wrap { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.title-lg { font-size: 19px; }
+.login-title { font-size: 22px; margin: 4px 0 2px; letter-spacing: 0.04em; }
+.pin-avatar { margin: 0 auto 10px; }
+.loading-error-msg { max-width: 340px; text-align: center; opacity: 0.85; }
+
+.section-divider { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--rg-line); }
+.section-divider-sm { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--rg-line); }
+
+.rsvp-prompt { font-weight: 700; font-size: 15px; margin-top: 2px; }
+.empty-card { text-align: center; padding: 26px 18px; }
+.round-header { display: flex; align-items: center; justify-content: space-between; padding: 0 2px; gap: 8px; flex-wrap: wrap; }
+.swap-banner { align-self: flex-start; padding: 5px 10px; }
+.action-bar { display: flex; gap: 8px; flex-wrap: wrap; }
+
+.award-emoji { font-size: 20px; }
+.award-item-title { font-weight: 700; font-size: 13.5px; }
+
+.tag-inline { margin-left: 6px; vertical-align: middle; }
+.tag-mini { font-size: 10px; padding: 1px 6px; }
+.tag-tiny { font-size: 10px; }
+
+.budget-label { font-size: 11px; opacity: 0.85; text-transform: uppercase; letter-spacing: 0.06em; }
+.budget-note { font-size: 12px; margin-top: 6px; opacity: 0.92; }
+.confidence-note { font-size: 12px; margin-top: 4px; font-weight: 600; color: #FDE68A; }
+
+.scout-emoji { font-size: 18px; }
+.scout-title { font-weight: 700; font-size: 12.5px; }
+
+.fantasy-player-name { font-weight: 600; font-size: 13.5px; }
+.fantasy-absent { font-weight: 400; font-size: 11px; }
+.fantasy-meta { display: flex; gap: 6px; align-items: center; margin-top: 2px; flex-wrap: wrap; }
+.validation-msg { margin-bottom: 8px; text-align: center; font-size: 12px; }
+
+.list-card { padding: 10px 12px; border: 1px solid var(--rg-line); border-radius: 10px; }
+.list-card-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+.breakdown-list { margin-top: 6px; display: flex; flex-direction: column; gap: 4px; }
+.rules-full-grid { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; font-size: 12.5px; }
+
+.cell-win { font-weight: 600; color: var(--rg-green); }
+.cell-total { font-weight: 700; color: var(--rg-green); }
+.profile-name { font-weight: 700; font-size: 14px; }
+.profile-stats { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; font-size: 12px; color: var(--rg-muted); }
+
+.btn-remove-set { padding: 2px 6px; font-size: 13px; }
+.score-stepper-grid.compact { margin: 8px 0 0; }
+.stepper-box.compact { padding: 8px; }
+.stepper-controls.compact { margin-top: 0; }
+.preset-caption { font-size: 11px; text-align: center; margin-top: 10px; }
+.score-outcome { color: var(--rg-green); font-weight: 700; margin-top: 2px; }
+.modal-actions { display: flex; gap: 8px; }
+
+.settings-profile-box { display: flex; align-items: center; justify-content: space-between; padding: 12px; background: var(--rg-bg); border-radius: 10px; margin-bottom: 16px; }
+.settings-section { border-top: 1px solid var(--rg-line); padding-top: 14px; margin-bottom: 14px; }
+.settings-section-sm { border-top: 1px solid var(--rg-line); padding-top: 12px; margin-bottom: 12px; }
+.settings-footer { border-top: 1px solid var(--rg-line); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+.inline-input { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--rg-line); background: var(--rg-surface); color: var(--rg-ink); }
+.pts-input-wide { width: 80px; }
+.pts-input { width: 54px; padding: 5px; border-radius: 6px; border: 1px solid var(--rg-line); text-align: center; background: var(--rg-surface); color: var(--rg-ink); }
+.admin-player-list { display: flex; flex-direction: column; gap: 8px; max-height: 220px; overflow-y: auto; }
+.admin-player-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 13px; }
+.admin-player-name { font-weight: 600; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.privacy-note { font-size: 11px; margin: 4px 0 0; }
+
+/* Respect system dark mode while keeping Roland Garros identity & AA contrast */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --rg-bg: #0F1714;
+    --rg-surface: #18231F;
+    --rg-ink: #F2EFEA;
+    --rg-muted: #AAB7B1;
+    --rg-line: #2B3B35;
+    --rg-green-soft: #14352B;
+    --rg-clay-soft: #361F17;
+    --rg-gold-soft: #342A12;
+  }
+
+  .btn-outline,
+  .player-tile,
+  .player-chip,
+  .matchday-select,
+  .fantasy-row,
+  .bottom-nav,
+  .modal,
+  .form-field input,
+  .form-field select,
+  .set-editor-row.active {
+    background: var(--rg-surface);
+    color: var(--rg-ink);
+  }
+
+  .tag-clay {
+    color: #F4A58A;
+  }
+
+  .tag-green,
+  .cell-win,
+  .cell-total,
+  .text-green,
+  .score-outcome,
+  details.breakdown-details summary {
+    color: #7ED4B7;
+  }
+
+  .tag-gold,
+  .rank-1 {
+    color: #F7D469;
+  }
+
+  .text-clay,
+  .funny-winner,
+  .nav-btn.active {
+    color: #F29A7C;
+  }
+
+  .player-chip-add {
+    background: var(--rg-surface);
+    color: #F29A7C;
+  }
+
+  .offline-bar {
+    color: #F7B6A0;
+  }
+}
+
 .preset-row {
   display: flex;
   flex-wrap: wrap;
