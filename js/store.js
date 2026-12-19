@@ -659,16 +659,11 @@ export const store = {
     }
     const sb = await getSupabase();
     if (!sb) return false;
-    const { error } = await sb.from('push_subscriptions').upsert(
-      {
-        id: uid('ps'),
-        player_id: playerId,
-        endpoint,
-        p256dh: json.keys?.p256dh || '',
-        auth: json.keys?.auth || '',
-      },
-      { onConflict: 'endpoint' }
-    );
+    const { error } = await sb.rpc('save_push_subscription', {
+      p_endpoint: endpoint,
+      p_p256dh: json.keys?.p256dh || '',
+      p_auth: json.keys?.auth || '',
+    });
     if (error) throw error;
     return true;
   },
@@ -677,7 +672,7 @@ export const store = {
     if (!endpoint) return false;
     const sb = await getSupabase();
     if (!sb) return false;
-    const { error } = await sb.from('push_subscriptions').delete().eq('endpoint', endpoint);
+    const { error } = await sb.rpc('delete_push_subscription', { p_endpoint: endpoint });
     if (error) throw error;
     return true;
   },
