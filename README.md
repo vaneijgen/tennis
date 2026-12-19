@@ -17,30 +17,33 @@ Een lichte, veilige, toegankelijke en speelse PWA in **Roland Garros-stijl** voo
   - Sluit automatisch op **woensdag om 20:00** lokale tijd of zodra er een uitslag is ingevuld.
 - **Klassement, Grappige Hall of Fame, Push & Backup**:
   - Standaard stats (W-G-V, sets, win%, games saldo, beste partner, winstreeks) + Hall of Fame met gedeelde 1e plaatsen.
-  - **Maandagavond Web Push** (aan- én uitzetten in Instellingen; op iOS via Beginscherm).
-  - **JSON Backup download**, bevestigingsdialogen voor destructieve acties, focusbehoud en duidelijke privacy-info.
-  - **PWA + Service Worker (`sw.js`)**: installeerbaar op het beginscherm en bestand tegen zwakke Wi-Fi op de club.
+  - **Maandagavond Web Push (19:00 Europe/Brussels, DST-veilig)** (aan- én uitzetten in Instellingen met actuele status-badge; op iOS via Beginscherm).
+  - **JSON Backup download**, bevestigingsdialogen voor destructieve acties (met veilige standaardfocus op Annuleer), focusbehoud en duidelijke privacy-info.
+  - **PWA + Service Worker (`sw.js`)**: installeerbaar op het beginscherm met **network-first + 3,5s timeout** en Google Fonts caching. *(Let op: voor offline opstarten in live Supabase-modus blijft internet nodig voor de CDN-import van Supabase JS.)*
 
 ---
 
 ## 🚀 1. Direct lokaal testen (Demo-modus)
-Maak `SUPABASE_URL` en `SUPABASE_ANON_KEY` in [`js/config.js`](./js/config.js) tijdelijk leeg (`""`) voor pure lokale demo-modus, en start een lokale server:
+Start een lokale server en voeg `?demo=1` toe aan de URL (je hoeft `js/config.js` niet meer aan te passen):
 ```bash
 cd /home/berty/Documents/woensdag-tennis
-python3 -m http.server 8080
+npm run serve
 ```
-Open [http://localhost:8080](http://localhost:8080).
+Open [http://localhost:8080?demo=1](http://localhost:8080?demo=1).
 
 ---
 
 ## ☁️ 2. Live zetten / bijwerken met Supabase (schema v3)
 1. Maak een gratis project op [supabase.com](https://supabase.com).
 2. Ga naar **SQL Editor → New query**, plak [`supabase/schema.sql`](./supabase/schema.sql) en klik **Run** (de migraties zijn veilig herhaalbaar op bestaande databases).
-3. Schema v3 voegt o.a. toe:
+3. Schema v3 (verhard) voegt o.a. toe:
    - Server-side `pin_attempts` rate limiting & `search_path` op `security definer` functies
-   - Transactionele `replace_round_matches` RPC & veilige `delete_guest_player` RPC
-   - `unique (matchday_id, awarded_by)` op `matchday_awards`
+   - **`reset_player_pin` afgesloten voor `public`/`anon`/`authenticated`** (reset een vergeten PIN enkel via Supabase SQL Editor: `select reset_player_pin('speler_id');`)
+   - Transactionele `replace_round_matches` RPC (blokkeert lege rondes) & veilige `delete_guest_player` RPC
+   - `unique` index op `matchdays(date)` en `unique (matchday_id, awarded_by)` op `matchday_awards`
+   - Extra `CHECK`-constraints voor `avatar_color`, `tennisstats_id`, `fantasy_picks` (budget ≤ 65, 2–4 spelers) en `https://` push-endpoints
    - `push_subscriptions` afgeschermd van publiek uitlezen (enkel lezen via `service_role`)
+   - **Volgende beveiligingsstap (aanbevolen vóór publieke uitrol):** overstappen op Supabase Auth / Edge Function JWT's zodat RLS per gebruiker (`auth.uid()`) kan worden afgedwongen.
 4. Kopieer bij **Project Settings → API** je **Project URL** en **anon public key** naar [`js/config.js`](./js/config.js).
 
 ---
@@ -56,7 +59,8 @@ Open [http://localhost:8080](http://localhost:8080).
 
 ---
 
-## 🧪 Tests draaien
+## 🧪 Tests & controles draaien
 ```bash
-node --test tests/logic.test.mjs
+npm run check
+npm test
 ```

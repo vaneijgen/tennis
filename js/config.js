@@ -26,6 +26,15 @@ export const CONFIG = {
   VAPID_PUBLIC_KEY: 'BFdyW26Wxg4-77DlILu4zSTbf343yZowI_lFLvhOx2o4ldLf7L9kfOZAUFgK9cc3TUxowi9HR6prakGPrx3MJe0',
 };
 
+export function isDemoModeForced() {
+  try {
+    return typeof location !== 'undefined' && new URLSearchParams(location.search).get('demo') === '1';
+  } catch {
+    return false;
+  }
+}
+
 export function isSupabaseConfigured() {
+  if (isDemoModeForced()) return false;
   return Boolean(CONFIG.SUPABASE_URL && CONFIG.SUPABASE_ANON_KEY);
 }

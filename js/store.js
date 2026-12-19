@@ -132,12 +132,14 @@ const mapPlayerFromDb = (r) => ({
   name: r.name,
   shortName: r.short_name,
   points: r.points,
-  tennisstatsId: r.tennisstats_id || null,
+  tennisstatsId: /^\d+$/.test(String(r.tennisstats_id || '')) ? String(r.tennisstats_id) : null,
   isReplacement: r.is_replacement,
   isAdmin: r.is_admin,
   hasPin: Boolean(r.has_pin ?? r.pin_hash),
   pinHash: null,
-  avatarColor: r.avatar_color,
+  avatarColor: /^#[0-9a-fA-F]{3,8}$/.test(String(r.avatar_color || '').trim())
+    ? String(r.avatar_color).trim()
+    : '#0F4C3A',
 });
 
 const mapMatchdayFromDb = (r) => ({
@@ -205,12 +207,22 @@ export const store = {
       if (res.error) throw res.error;
     }
 
+    const matchdays = (mdRes.data || []).map(mapMatchdayFromDb);
+    const mdDateById = new Map(matchdays.map((md) => [md.id, md.date || '']));
+    const matches = (mRes.data || [])
+      .map(mapMatchFromDb)
+      .sort((a, b) => {
+        const da = mdDateById.get(a.matchdayId) || a.matchdayId || '';
+        const db = mdDateById.get(b.matchdayId) || b.matchdayId || '';
+        return da.localeCompare(db) || (a.roundNumber - b.roundNumber) || (a.courtNumber - b.courtNumber);
+      });
+
     return {
       mode: 'supabase',
       lastSyncedAt: new Date().toISOString(),
       players: (pRes.data || []).map(mapPlayerFromDb),
-      matchdays: (mdRes.data || []).map(mapMatchdayFromDb),
-      matches: (mRes.data || []).map(mapMatchFromDb),
+      matchdays,
+      matches,
       fantasyPicks: (fpRes.data || []).map(mapPickFromDb),
       awards: (awRes.data || []).map(mapAwardFromDb),
     };
@@ -364,7 +376,24 @@ export const store = {
         attending_player_ids: matchday.attendingPlayerIds,
         rsvp: matchday.rsvp || {},
       });
-      if (error) throw error;
+      if (error) {
+        // Als een andere speler net exact dezelfde datum aanmaakte, haal die op i.p.v. crashen
+        if (error.code === '23505' || /idx_matchdays_date_unique|duplicate key/i.test(error.message || '')) {
+          const { data: existing } = await sb
+            .from('matchdays')
+            .select('*')
+            .eq('date', matchday.date)
+            .maybeSingle();
+          if (existing) {
+            const fresh = mapMatchdayFromDb(existing);
+            const exIdx = state.matchdays.findIndex((m) => m.id === fresh.id);
+            if (exIdx >= 0) state.matchdays[exIdx] = fresh;
+            else state.matchdays.unshift(fresh);
+            return fresh;
+          }
+        }
+        throw error;
+      }
     }
     const idx = state.matchdays.findIndex((m) => m.id === matchday.id);
     if (idx >= 0) state.matchdays[idx] = matchday;
@@ -406,7 +435,7 @@ export const store = {
       .eq('matchday_id', matchdayId)
       .eq('round_number', roundNumber)
       .limit(1);
-    if (error) return false;
+    if (error) throw error;
     return (data || []).length > 0;
   },
 
@@ -544,14 +573,18 @@ export const store = {
   },
 
   async savePushSubscription(playerId, subscription) {
+    const json = subscription?.toJSON ? subscription.toJSON() : subscription;
+    const endpoint = String(json?.endpoint || '');
+    if (!endpoint.startsWith('https://')) {
+      throw new Error('Ongeldige push-endpoint (HTTPS vereist).');
+    }
     const sb = await getSupabase();
     if (!sb) return false;
-    const json = subscription.toJSON();
     const { error } = await sb.from('push_subscriptions').upsert(
       {
         id: uid('ps'),
         player_id: playerId,
-        endpoint: json.endpoint,
+        endpoint,
         p256dh: json.keys?.p256dh || '',
         auth: json.keys?.auth || '',
       },

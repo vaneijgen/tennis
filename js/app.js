@@ -6,12 +6,10 @@ import {
   FUNNY_AWARDS,
   addDaysISO,
   cleanMatchdayLabel,
-  formatDutchDate,
   formatLocalISO,
+  formatMatchdayLabel,
   getNextWednesdayISO,
 } from './data/defaultData.js';
-
-const DEFAULT_PLAYERS_BY_ID = new Map(DEFAULT_PLAYERS.map((p) => [p.id, p]));
 import {
   buildFantasyLeaderboard,
   calculateManagerMatchdayScore,
@@ -42,6 +40,8 @@ import {
   store,
   uid,
 } from './store.js';
+
+const DEFAULT_PLAYERS_BY_ID = new Map(DEFAULT_PLAYERS.map((p) => [p.id, p]));
 
 // ============================================================
 // Minimalist Inline SVG Icons
@@ -87,7 +87,7 @@ const ui = {
   })(),
   pinLockTimer: null,
   lastVisibilitySyncAt: 0,
-  lastModalTriggerId: null,
+  lastModalTriggerSelector: null,
   pushSubscribed: false,
 
   // Handmatig spelers wisselen
@@ -121,12 +121,14 @@ function getSelectedMatchday() {
 }
 
 function initials(name) {
-  return (name || '?')
-    .split(' ')
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0].toUpperCase())
-    .join('');
+  return escapeHtml(
+    (name || '?')
+      .split(' ')
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((w) => w[0].toUpperCase())
+      .join('')
+  );
 }
 
 function escapeHtml(str) {
@@ -140,6 +142,18 @@ function escapeHtml(str) {
 
 function safeHexColor(color, fallback = '#0F4C3A') {
   return /^#[0-9a-fA-F]{3,8}$/.test(String(color || '').trim()) ? color.trim() : fallback;
+}
+
+function safeTennisStatsId(id) {
+  const s = String(id || '').trim();
+  return /^\d+$/.test(s) ? s : '';
+}
+
+function cssAttrEscape(val) {
+  if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') {
+    return CSS.escape(String(val));
+  }
+  return String(val).replace(/["\\]/g, '\\$&');
 }
 
 function toFriendlyError(err) {
@@ -187,29 +201,42 @@ function startPinLockCountdown() {
 }
 
 function openConfirmModal({ title, message, confirmLabel = 'Bevestigen', confirmTone = 'btn-clay', onConfirm }) {
-  ui.lastModalTriggerId = document.activeElement?.id || null;
+  ui.lastModalTriggerSelector = captureFocusDescriptor();
   ui.modal = {
     type: 'confirm',
     payload: { title, message, confirmLabel, confirmTone, onConfirm },
   };
   render();
-  document.getElementById('btn-confirm-dialog')?.focus();
+  // Safe default: focus op Annuleer bij destructieve bevestigingsdialogen
+  document.getElementById('btn-close-modal')?.focus();
+}
+
+function restoreFocusAfterModal() {
+  const sel = ui.lastModalTriggerSelector;
+  ui.lastModalTriggerSelector = null;
+  if (sel) {
+    try {
+      document.querySelector(sel)?.focus();
+    } catch {
+      // negeer ongeldige selector
+    }
+  }
 }
 
 function captureFocusDescriptor() {
   const el = document.activeElement;
   if (!el || el === document.body) return null;
-  if (el.id) return `[id="${el.id}"]`;
-  const attrs = ['data-pin-digit', 'data-toggle-fantasy-player', 'data-set-captain', 'data-toggle-attend', 'data-tab', 'data-my-rsvp', 'data-step-score'];
+  if (el.id) return `[id="${cssAttrEscape(el.id)}"]`;
+  const attrs = ['data-pin-digit', 'data-toggle-fantasy-player', 'data-set-captain', 'data-toggle-attend', 'data-tab', 'data-my-rsvp', 'data-step-score', 'data-reshuffle-round', 'data-delete-award', 'data-reset-pin', 'data-delete-guest'];
   for (const attr of attrs) {
     if (el.hasAttribute?.(attr)) {
       const val = el.getAttribute(attr);
       if (attr === 'data-step-score') {
         const idx = el.getAttribute('data-set-idx') || '';
         const delta = el.getAttribute('data-delta') || '';
-        return `[data-step-score="${val}"][data-set-idx="${idx}"][data-delta="${delta}"]`;
+        return `[data-step-score="${cssAttrEscape(val)}"][data-set-idx="${cssAttrEscape(idx)}"][data-delta="${cssAttrEscape(delta)}"]`;
       }
-      return `[${attr}="${val}"]`;
+      return `[${attr}="${cssAttrEscape(val)}"]`;
     }
   }
   return null;
@@ -222,14 +249,14 @@ async function ensureNextWednesdayOpen(afterDateISO) {
   const nextMd = {
     id: uid('md'),
     date: nextDate,
-    label: `Woensdag ${formatDutchDate(nextDate)}`,
+    label: formatMatchdayLabel(nextDate),
     status: 'open',
     attendingPlayerIds: [],
     rsvp: {},
   };
-  await store.saveMatchday(ui.state, nextMd);
+  const saved = await store.saveMatchday(ui.state, nextMd);
   ui.state.matchdays.sort((a, b) => b.date.localeCompare(a.date));
-  return nextMd;
+  return saved;
 }
 
 function urlBase64ToUint8Array(base64String) {
@@ -254,6 +281,7 @@ function showToast(message, isError = false) {
 async function withAction(fn) {
   if (ui.busy) return;
   ui.busy = true;
+  document.body?.classList.add('is-busy');
   try {
     await fn();
   } catch (err) {
@@ -261,6 +289,7 @@ async function withAction(fn) {
     showToast(toFriendlyError(err), true);
   } finally {
     ui.busy = false;
+    document.body?.classList.remove('is-busy');
   }
 }
 
@@ -347,7 +376,7 @@ async function maybeAutoShuffle(md) {
   const attending = md.attendingPlayerIds.map((id) => playersMap.get(id)).filter(Boolean);
   if (attending.length !== 8) return false;
 
-  const result = shuffleBalancedMatches(attending, ui.state.matches);
+  const result = shuffleBalancedMatches(attending, ui.state.matches, Math.random, ui.state.matchdays);
   const newMatches = result.courts.map((c) => ({
     id: uid('m'),
     matchdayId: md.id,
@@ -372,7 +401,13 @@ async function maybeAutoShuffle(md) {
 // ============================================================
 async function init() {
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
+    navigator.serviceWorker
+      .register('./sw.js')
+      .then((reg) => reg.pushManager?.getSubscription?.())
+      .then((sub) => {
+        ui.pushSubscribed = Boolean(sub);
+      })
+      .catch(() => {});
   }
 
   window.addEventListener('keydown', (e) => {
@@ -397,11 +432,9 @@ async function init() {
 
     if (e.key === 'Escape') {
       if (ui.modal) {
-        const returnId = ui.lastModalTriggerId;
         ui.modal = null;
-        ui.lastModalTriggerId = null;
         render();
-        if (returnId) document.getElementById(returnId)?.focus();
+        restoreFocusAfterModal();
         return;
       }
       if (ui.swapRoundNumber !== null) {
@@ -469,7 +502,7 @@ async function reloadData(initial = false, silent = false) {
       const firstMd = {
         id: uid('md'),
         date: nextWed,
-        label: `Woensdag ${formatDutchDate(nextWed)}`,
+        label: formatMatchdayLabel(nextWed),
         status: 'open',
         attendingPlayerIds: [],
         rsvp: {},
@@ -485,11 +518,13 @@ async function reloadData(initial = false, silent = false) {
     }
 
     if (initial || !ui.selectedMatchdayId) {
-      // Kies de eerstvolgende open speeldag (dichtstbijzijnde woensdag), anders de nieuwste
+      // Kies eerst de dichtstbijzijnde komende open speeldag (>= vandaag), anders de oudste open, anders de nieuwste
+      const todayISO = formatLocalISO(new Date());
       const openMds = ui.state.matchdays
         .filter((m) => m.status === 'open')
         .sort((a, b) => a.date.localeCompare(b.date));
-      ui.selectedMatchdayId = openMds[0]?.id || ui.state.matchdays[0]?.id || null;
+      const upcomingOpen = openMds.filter((m) => m.date >= todayISO);
+      ui.selectedMatchdayId = upcomingOpen[0]?.id || openMds[0]?.id || ui.state.matchdays[0]?.id || null;
     }
 
     if (initial) {
@@ -634,7 +669,7 @@ function renderLoginScreen() {
         </div>
         <div class="login-box">
           <div class="pin-header">
-            <div class="avatar avatar-lg" style="background:${p.avatarColor};margin:0 auto 10px;" aria-hidden="true">${initials(p.name)}</div>
+            <div class="avatar avatar-lg" style="background:${safeHexColor(p.avatarColor)};margin:0 auto 10px;" aria-hidden="true">${initials(p.name)}</div>
             <h2 style="font-size:20px;">${escapeHtml(p.name)}</h2>
             <p class="muted" style="margin:4px 0 0;">${promptText}</p>
           </div>
@@ -670,8 +705,8 @@ function renderLoginScreen() {
 
         <div class="player-grid">
           ${corePlayers.map((p) => `
-            <button class="player-tile" data-login-player="${p.id}">
-              <span class="avatar" style="background:${p.avatarColor}" aria-hidden="true">${initials(p.name)}</span>
+            <button class="player-tile" data-login-player="${escapeHtml(p.id)}">
+              <span class="avatar" style="background:${safeHexColor(p.avatarColor)}" aria-hidden="true">${initials(p.name)}</span>
               <div>
                 <div class="player-tile-name">${escapeHtml(p.name)}</div>
                 <div class="player-tile-meta">${p.points} ptn</div>
@@ -684,8 +719,8 @@ function renderLoginScreen() {
           <div class="section-label" style="margin-bottom:8px;">Gasten</div>
           <div class="player-grid" style="margin-top:0;">
             ${guests.map((p) => `
-              <button class="player-tile" data-login-player="${p.id}">
-                <span class="avatar" style="background:${p.avatarColor}" aria-hidden="true">${initials(p.name)}</span>
+              <button class="player-tile" data-login-player="${escapeHtml(p.id)}">
+                <span class="avatar" style="background:${safeHexColor(p.avatarColor)}" aria-hidden="true">${initials(p.name)}</span>
                 <div>
                   <div class="player-tile-name">${escapeHtml(p.name)}</div>
                   <div class="player-tile-meta">${p.points} ptn</div>
@@ -1219,8 +1254,8 @@ function renderFantasyTab() {
 
           return `
             <div class="fantasy-row ${picked ? 'picked' : ''} ${tooExpensive && !closed ? 'too-expensive' : ''}">
-              <button class="fantasy-row-left" data-toggle-fantasy-player="${p.id}" ${closed ? 'disabled' : ''}>
-                <span class="avatar" style="background:${p.avatarColor}" aria-hidden="true">${initials(p.name)}</span>
+              <button class="fantasy-row-left" data-toggle-fantasy-player="${escapeHtml(p.id)}" ${closed ? 'disabled' : ''}>
+                <span class="avatar" style="background:${safeHexColor(p.avatarColor)}" aria-hidden="true">${initials(p.name)}</span>
                 <div>
                   <div style="font-weight:600;font-size:13.5px;">
                     ${escapeHtml(p.name)}
@@ -1387,7 +1422,7 @@ function renderStandTab() {
                 <td><span class="rank-num">${idx + 1}</span></td>
                 <td>
                   <div style="display:flex;align-items:center;gap:8px;">
-                    <span class="avatar avatar-sm" style="background:${st.player.avatarColor}" aria-hidden="true">${initials(st.player.name)}</span>
+                    <span class="avatar avatar-sm" style="background:${safeHexColor(st.player.avatarColor)}" aria-hidden="true">${initials(st.player.name)}</span>
                     <span>
                       <strong>${escapeHtml(st.player.shortName)}</strong>
                       ${st.player.isReplacement ? ` <span class="tag tag-neutral" style="font-size:10px;">Gast</span>` : ''}
@@ -1429,7 +1464,7 @@ function renderStandTab() {
                 <td><span class="rank-num ${idx === 0 && row.totalPoints > 0 ? 'rank-1' : ''}">${idx + 1}</span></td>
                 <td>
                   <div style="display:flex;align-items:center;gap:8px;">
-                    <span class="avatar avatar-sm" style="background:${row.player.avatarColor}" aria-hidden="true">${initials(row.player.name)}</span>
+                    <span class="avatar avatar-sm" style="background:${safeHexColor(row.player.avatarColor)}" aria-hidden="true">${initials(row.player.name)}</span>
                     <strong>${escapeHtml(row.player.shortName)}</strong>
                   </div>
                 </td>
@@ -1490,7 +1525,7 @@ function renderStatsTab() {
           <div style="padding:11px 12px;border:1px solid var(--rg-line);border-radius:10px;">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
               <div style="display:flex;align-items:center;gap:10px;">
-                <span class="avatar" style="background:${st.player.avatarColor}" aria-hidden="true">${initials(st.player.name)}</span>
+                <span class="avatar" style="background:${safeHexColor(st.player.avatarColor)}" aria-hidden="true">${initials(st.player.name)}</span>
                 <div>
                   <div style="font-weight:700;font-size:14px;">${escapeHtml(st.player.name)}</div>
                   <div class="muted" style="font-size:12px;">
@@ -1714,7 +1749,7 @@ function renderModal() {
 
           <div style="display:flex;align-items:center;justify-content:space-between;padding:12px;background:var(--rg-bg);border-radius:10px;margin-bottom:16px;">
             <div style="display:flex;align-items:center;gap:10px;">
-              <span class="avatar" style="background:${user.avatarColor}" aria-hidden="true">${initials(user.name)}</span>
+              <span class="avatar" style="background:${safeHexColor(user.avatarColor)}" aria-hidden="true">${initials(user.name)}</span>
               <div>
                 <strong>${escapeHtml(user.name)}</strong>
                 <div class="muted" style="font-size:12px;">${user.points} ptn${user.isAdmin ? ' · Beheerder' : ''}</div>
@@ -1737,16 +1772,17 @@ function renderModal() {
               <div class="section-label" style="margin-bottom:8px;">Spelerpunten & pincode</div>
               <div style="display:flex;flex-direction:column;gap:8px;max-height:220px;overflow-y:auto;">
                 ${ui.state.players.map((p) => {
-                  const tsId = p.tennisstatsId || DEFAULT_PLAYERS_BY_ID.get(p.id)?.tennisstatsId;
+                  const tsId = safeTennisStatsId(p.tennisstatsId || DEFAULT_PLAYERS_BY_ID.get(p.id)?.tennisstatsId);
                   return `
                     <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:13px;">
                       <span style="font-weight:600;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
                         ${escapeHtml(p.name)}${p.isReplacement ? ' <span class="muted" style="font-size:11px;">(gast)</span>' : ''}
+                        <span class="pin-status-dot ${p.hasPin ? 'is-set' : ''}" title="${p.hasPin ? 'PIN ingesteld' : 'Nog geen PIN'}" aria-label="${p.hasPin ? 'PIN ingesteld' : 'Nog geen PIN'}"></span>
                       </span>
                       ${tsId ? `<a href="https://tennisstats.be/speler/${tsId}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm" title="Bekijk enkel-klassement op tennisstats.be">Enkel ↗</a>` : ''}
-                      <input type="number" value="${p.points}" min="1" max="100" data-edit-pts="${p.id}" aria-label="Punten van ${escapeHtml(p.name)}" style="width:54px;padding:5px;border-radius:6px;border:1px solid var(--rg-line);text-align:center;" />
-                      <button class="btn btn-outline btn-sm" data-reset-pin="${p.id}">Reset PIN</button>
-                      ${p.isReplacement ? `<button class="btn-ghost" data-delete-guest="${p.id}" aria-label="Verwijder gast ${escapeHtml(p.name)}" title="Verwijder gast">✕</button>` : ''}
+                      <input type="number" value="${p.points}" min="1" max="100" data-edit-pts="${escapeHtml(p.id)}" aria-label="Punten van ${escapeHtml(p.name)}" style="width:54px;padding:5px;border-radius:6px;border:1px solid var(--rg-line);text-align:center;" />
+                      <button class="btn btn-outline btn-sm" data-reset-pin="${escapeHtml(p.id)}" ${ui.state.mode === 'supabase' ? 'title="PIN-reset verloopt veilig via Supabase SQL Editor"' : ''}>Reset PIN</button>
+                      ${p.isReplacement ? `<button class="btn-ghost" data-delete-guest="${escapeHtml(p.id)}" aria-label="Verwijder gast ${escapeHtml(p.name)}" title="Verwijder gast">✕</button>` : ''}
                     </div>
                   `;
                 }).join('')}
@@ -1755,17 +1791,23 @@ function renderModal() {
           ` : ''}
 
           <div style="border-top:1px solid var(--rg-line);padding-top:12px;margin-bottom:12px;">
-            <div class="section-label" style="margin-bottom:6px;">Meldingen (maandagavond)</div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+              <div class="section-label">Meldingen (maandagavond)</div>
+              <span class="tag ${ui.pushSubscribed ? 'tag-green' : 'tag-neutral'}">${ui.pushSubscribed ? 'Aan op toestel' : 'Uit'}</span>
+            </div>
             <p class="muted" style="font-size:12px;margin:0 0 8px;">
-              Ontvang maandagavond een melding om je aanwezigheid voor woensdag te bevestigen (op iPhone: zet de app eerst op je beginscherm).
+              Ontvang maandagavond om 19:00 een melding om je aanwezigheid voor woensdag te bevestigen (op iPhone: zet de app eerst op je beginscherm).
             </p>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <button class="btn btn-outline btn-sm" id="btn-enable-push">
-                Maandag-melding aanzetten
-              </button>
-              <button class="btn btn-outline btn-sm" id="btn-disable-push">
-                Meldingen uitzetten
-              </button>
+              ${ui.pushSubscribed ? `
+                <button class="btn btn-outline btn-sm" id="btn-disable-push">
+                  Meldingen uitzetten
+                </button>
+              ` : `
+                <button class="btn btn-green btn-sm" id="btn-enable-push">
+                  Maandag-melding aanzetten
+                </button>
+              `}
             </div>
           </div>
 
@@ -1913,17 +1955,17 @@ function bindAppEvents() {
       const md = {
         id: uid('md'),
         date: dateVal,
-        label: `Woensdag ${formatDutchDate(dateVal)}`,
+        label: formatMatchdayLabel(dateVal),
         status: 'open',
         attendingPlayerIds: [],
         rsvp: {},
       };
-      await store.saveMatchday(ui.state, md);
+      const saved = await store.saveMatchday(ui.state, md);
       ui.state.matchdays.sort((a, b) => b.date.localeCompare(a.date));
-      ui.selectedMatchdayId = md.id;
+      ui.selectedMatchdayId = saved.id;
       ui.draftMatchdayId = null;
       ui.modal = null;
-      showToast(`${md.label} aangemaakt.`);
+      showToast(`${saved.label} aangemaakt.`);
       render();
     })
   );
@@ -1939,7 +1981,7 @@ function bindAppEvents() {
       }
       const playersMap = getPlayersMap();
       const attending = md.attendingPlayerIds.map((id) => playersMap.get(id)).filter(Boolean);
-      const result = shuffleBalancedMatches(attending, ui.state.matches);
+      const result = shuffleBalancedMatches(attending, ui.state.matches, Math.random, ui.state.matchdays);
 
       const newMatches = result.courts.map((c) => ({
         id: uid('m'),
@@ -2162,26 +2204,22 @@ function bindAppEvents() {
 
   // Modal close & actions
   document.getElementById('btn-close-modal')?.addEventListener('click', () => {
-    const returnId = ui.lastModalTriggerId;
     ui.modal = null;
-    ui.lastModalTriggerId = null;
     render();
-    if (returnId) document.getElementById(returnId)?.focus();
+    restoreFocusAfterModal();
   });
   document.getElementById('btn-confirm-dialog')?.addEventListener('click', async () => {
     const fn = ui.modal?.payload?.onConfirm;
     ui.modal = null;
-    ui.lastModalTriggerId = null;
+    ui.lastModalTriggerSelector = null;
     render();
     if (fn) await fn();
   });
   document.getElementById('modal-backdrop')?.addEventListener('click', (e) => {
     if (e.target.id === 'modal-backdrop') {
-      const returnId = ui.lastModalTriggerId;
       ui.modal = null;
-      ui.lastModalTriggerId = null;
       render();
-      if (returnId) document.getElementById(returnId)?.focus();
+      restoreFocusAfterModal();
     }
   });
 
@@ -2247,11 +2285,13 @@ function bindAppEvents() {
       const { matchId, sets } = ui.modal.payload;
       // Verwijder eventuele lege (0-0) extra sets aan het einde
       const finalSets = sets.filter((s, idx) => idx === 0 || s.a > 0 || s.b > 0);
+      const droppedEmpty = finalSets.length < sets.length;
       const evalRes = evaluateMatchScore({ sets: finalSets });
       await store.saveMatchScore(ui.state, matchId, evalRes.gamesA, evalRes.gamesB, finalSets);
       ui.modal = null;
 
       const scoreText = formatMatchScore({ sets: finalSets }, ', ');
+      const emptyNote = droppedEmpty ? ' (lege extra set overgeslagen)' : '';
       // Controleer of alle wedstrijden van deze woensdag een uitslag hebben -> open volgende woensdag!
       const md = getSelectedMatchday();
       const dayMatches = md ? ui.state.matches.filter((m) => m.matchdayId === md.id) : [];
@@ -2261,9 +2301,9 @@ function bindAppEvents() {
           await store.saveMatchday(ui.state, md);
         }
         await ensureNextWednesdayOpen(md.date);
-        showToast(`Score opgeslagen (${scoreText}). Volgende woensdag staat open!`);
+        showToast(`Score opgeslagen (${scoreText})${emptyNote}. Volgende woensdag staat open!`);
       } else {
-        showToast(`Score opgeslagen (${scoreText}).`);
+        showToast(`Score opgeslagen (${scoreText})${emptyNote}.`);
       }
       render();
     })
@@ -2328,6 +2368,7 @@ function bindAppEvents() {
       await store.savePushSubscription(getCurrentUser().id, sub);
       ui.pushSubscribed = true;
       showToast('Maandagavond melding staat aan!');
+      render();
     })
   );
 
@@ -2340,7 +2381,9 @@ function bindAppEvents() {
       const reg = await navigator.serviceWorker.ready;
       const sub = await reg.pushManager.getSubscription();
       if (!sub) {
+        ui.pushSubscribed = false;
         showToast('Meldingen stonden al uit op dit toestel.');
+        render();
         return;
       }
       const endpoint = sub.endpoint;
@@ -2348,6 +2391,7 @@ function bindAppEvents() {
       await store.deletePushSubscription(endpoint);
       ui.pushSubscribed = false;
       showToast('Maandagavond meldingen staan uit.');
+      render();
     })
   );
 
@@ -2370,6 +2414,10 @@ function bindAppEvents() {
         return;
       }
       const added = await store.addReplacementPlayer(ui.state, name, ptsEl.value);
+      const md = getSelectedMatchday();
+      if (md && md.attendingPlayerIds.length < 8) {
+        await setPlayerRsvp(md, added.id, 'yes');
+      }
       showToast(`${added.name} (${added.points} ptn) toegevoegd.`);
       render();
     })
@@ -2382,6 +2430,7 @@ function bindAppEvents() {
         const pts = Math.max(1, Math.min(100, Number(input.value) || 5));
         await store.updatePlayerPoints(ui.state, pid, pts);
         showToast('Spelerpunten bijgewerkt.');
+        render();
       })
     );
   });
@@ -2390,6 +2439,16 @@ function bindAppEvents() {
     btn.addEventListener('click', () => {
       const pid = btn.dataset.resetPin;
       const p = getPlayersMap().get(pid);
+      if (ui.state.mode === 'supabase') {
+        openConfirmModal({
+          title: 'PIN veilig resetten via SQL',
+          message: `Om overnames te voorkomen staat publieke PIN-reset uit. Voer in Supabase SQL Editor uit: select reset_player_pin('${pid}');`,
+          confirmLabel: 'Begrepen',
+          confirmTone: 'btn-green',
+          onConfirm: () => {},
+        });
+        return;
+      }
       openConfirmModal({
         title: `Pincode van ${p?.shortName || pid} resetten?`,
         message: 'De speler moet bij de volgende aanmelding een nieuwe 4-cijferige pincode kiezen.',
@@ -2398,6 +2457,7 @@ function bindAppEvents() {
           withAction(async () => {
             await store.resetPlayerPin(ui.state, pid);
             showToast(`Pincode van ${p?.shortName || pid} gereset.`);
+            render();
           }),
       });
     });
@@ -2429,7 +2489,8 @@ function bindAppEvents() {
     a.href = url;
     a.download = `de-beekers-backup-${formatLocalISO(new Date())}.json`;
     a.click();
-    URL.revokeObjectURL(url);
+    // Uitstellen zodat iOS Safari de download niet voortijdig annuleert
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
     showToast('Backup gedownload.');
   });
 

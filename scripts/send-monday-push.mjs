@@ -9,11 +9,34 @@ const {
   VAPID_PRIVATE_KEY,
   VAPID_SUBJECT = 'mailto:tennis@debeekers.local',
   APP_URL = 'https://vaneijgen.github.io/tennis/',
+  TIMEZONE = 'Europe/Brussels',
+  TARGET_LOCAL_HOUR = '19',
+  FORCE_SEND = 'false',
 } = process.env;
 
 if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY || !VAPID_PUBLIC_KEY || !VAPID_PRIVATE_KEY) {
   console.error('Ontbrekende secrets (SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY).');
   process.exit(1);
+}
+
+// DST-veilige guard: cron draait om 17:00 en 18:00 UTC; verstuur enkel wanneer het
+// effectief 19:00 lokale tijd (Europe/Brussels) is, tenzij handmatig geforceerd.
+if (FORCE_SEND !== 'true') {
+  const localHour = Number(
+    new Intl.DateTimeFormat('en-GB', {
+      timeZone: TIMEZONE,
+      hour: '2-digit',
+      hour12: false,
+    }).format(new Date())
+  );
+  if (localHour !== Number(TARGET_LOCAL_HOUR)) {
+    console.log(`Sla over: lokale tijd in ${TIMEZONE} is ${localHour}:00 (doel: ${TARGET_LOCAL_HOUR}:00).`);
+    process.exit(0);
+  }
+}
+
+if (/\.local$/i.test(VAPID_SUBJECT)) {
+  console.warn(`Waarschuwing: VAPID_SUBJECT (${VAPID_SUBJECT}) gebruikt .local — stel een geldig contact-e-mailadres in via GitHub Secret VAPID_SUBJECT.`);
 }
 
 webpush.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
@@ -44,6 +67,11 @@ let failed = 0;
 let removed = 0;
 
 for (const sub of subs) {
+  if (typeof sub.endpoint !== 'string' || !sub.endpoint.startsWith('https://')) {
+    failed += 1;
+    console.warn(`Ongeldige push-endpoint overgeslagen voor ${sub.id}`);
+    continue;
+  }
   try {
     await webpush.sendNotification(
       {

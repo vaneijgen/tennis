@@ -211,6 +211,15 @@ export function formatDutchDate(isoDate) {
   });
 }
 
+export function formatMatchdayLabel(isoDate) {
+  if (!isoDate) return '';
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const date = new Date(y, m - 1, d);
+  const weekday = date.toLocaleDateString('nl-BE', { weekday: 'long' });
+  const capitalized = weekday.charAt(0).toUpperCase() + weekday.slice(1);
+  return `${capitalized} ${formatDutchDate(isoDate)}`;
+}
+
 // Schone start vanaf de eerstvolgende woensdag (alle tellers op nul, geen geschiedenis)
 export function createSeedState() {
   const nextWed = getNextWednesdayISO();

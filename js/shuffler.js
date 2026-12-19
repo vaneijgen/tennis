@@ -29,14 +29,25 @@ function generateAllPairings(items) {
   return results;
 }
 
-function buildHistoryPenalties(recentMatches = []) {
+function sortMatchesChronologically(recentMatches = [], matchdays = []) {
+  const list = [...(recentMatches || [])];
+  if (!matchdays?.length) return list;
+  const dateById = new Map(matchdays.map((md) => [md.id, md.date || '']));
+  return list.sort((a, b) => {
+    const da = a.matchdayDate || dateById.get(a.matchdayId) || a.matchdayId || '';
+    const db = b.matchdayDate || dateById.get(b.matchdayId) || b.matchdayId || '';
+    return da.localeCompare(db) || ((a.roundNumber || 0) - (b.roundNumber || 0)) || ((a.courtNumber || 0) - (b.courtNumber || 0));
+  });
+}
+
+function buildHistoryPenalties(recentMatches = [], matchdays = []) {
   // Recency-weighted straffen over de laatste 24 wedstrijden (~6-12 weken)
   // Hoe recenter een duo, tegenstander of enkelmatch was, hoe zwaarder de straf tegen herhaling.
   const recentDuoPenalty = new Map();
   const recentOppPenalty = new Map();
   const recentSinglesPenalty = new Map();
 
-  const history = (recentMatches || []).slice(-24);
+  const history = sortMatchesChronologically(recentMatches, matchdays).slice(-24);
   const totalHist = history.length;
 
   history.forEach((m, idx) => {
@@ -104,14 +115,14 @@ function pickWeightedCandidate(candidates, rng) {
  * - 6 spelers: 1 dubbel (Court 1) + 1 enkel (Court 2)
  * - 8 spelers: 2 dubbels (Court 1 & 2)
  */
-export function shuffleBalancedMatches(players, recentMatches = [], rng = Math.random) {
+export function shuffleBalancedMatches(players, recentMatches = [], rng = Math.random, matchdays = []) {
   const count = players?.length || 0;
   if (count !== 4 && count !== 6 && count !== 8) {
     throw new Error('Er zijn 4, 6 of 8 spelers nodig om wedstrijden te loten.');
   }
 
   const { recentDuoPenalty, recentOppPenalty, recentSinglesPenalty } =
-    buildHistoryPenalties(recentMatches);
+    buildHistoryPenalties(recentMatches, matchdays);
   const candidates = [];
 
   if (count === 4) {

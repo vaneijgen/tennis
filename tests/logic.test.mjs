@@ -10,6 +10,7 @@ import {
   cleanMatchdayLabel,
   createSeedState,
   formatLocalISO,
+  formatMatchdayLabel,
 } from '../js/data/defaultData.js';
 import { shuffleBalancedMatches, swapPlayersInRound } from '../js/shuffler.js';
 import {
@@ -611,4 +612,90 @@ test('WhatsApp deeltekst bevat directe applink & deterministic PRNG voor shuffle
   assert.ok(drawText.includes(CONFIG.APP_URL), 'Draw share tekst moet APP_URL bevatten');
   const recapText = formatRecapForWhatsApp(md, dayMatches, [], [], PLAYERS_MAP);
   assert.ok(recapText.includes(CONFIG.APP_URL), 'Recap share tekst moet APP_URL bevatten');
+});
+
+test('Shuffler sorteert recente wedstrijden chronologisch op speeldagdatum vóór slice(-24)', () => {
+  // Maak 24 oude wedstrijden van maart (rond dezelfde teams) + 2 zeer recente van december
+  const matchdays = [
+    { id: 'md-old', date: '2026-03-04', label: 'Woensdag 4 mrt' },
+    { id: 'md-new', date: '2026-12-16', label: 'Woensdag 16 dec' },
+  ];
+  const recentMatches = [];
+  // Zet de NIEUWSTE wedstrijden bewust VOORAAN (zoals wanneer DB ze op round_number sorteert)
+  recentMatches.push({
+    id: 'm-new-1',
+    matchdayId: 'md-new',
+    roundNumber: 1,
+    courtNumber: 1,
+    teamAIds: ['maarten', 'joris'],
+    teamBIds: ['bert', 'dirk'],
+  });
+  recentMatches.push({
+    id: 'm-new-2',
+    matchdayId: 'md-new',
+    roundNumber: 1,
+    courtNumber: 2,
+    teamAIds: ['tim', 'tom'],
+    teamBIds: ['bjorn', 'berty'],
+  });
+  for (let i = 0; i < 24; i++) {
+    recentMatches.push({
+      id: `m-old-${i}`,
+      matchdayId: 'md-old',
+      roundNumber: 1 + (i % 2),
+      courtNumber: 1 + (i % 2),
+      teamAIds: ['maarten', 'tom'],
+      teamBIds: ['bert', 'bjorn'],
+    });
+  }
+
+  let seed = 7;
+  const rng = () => {
+    seed = (seed * 1664525 + 1013904223) % 4294967296;
+    return seed / 4294967296;
+  };
+  const drawn = shuffleBalancedMatches(CORE_8, recentMatches, rng, matchdays);
+  const pairs = drawn.courts.flatMap((c) => [
+    c.teamA.map((p) => p.id).sort().join('|'),
+    c.teamB.map((p) => p.id).sort().join('|'),
+  ]);
+  // Recente duo's van md-new moeten zwaar ontmoedigd worden ondanks dat ze vooraan in de array stonden
+  assert.equal(pairs.includes('joris|maarten'), false, 'Recent duo maarten+joris mag niet direct herhaald worden');
+  assert.equal(pairs.includes('bert|dirk'), false, 'Recent duo bert+dirk mag niet direct herhaald worden');
+});
+
+test('Stats: bestPartner geeft voorrang aan >= 2 matchen & Kapiteinsvloek kijkt naar speeldag-saldo', () => {
+  const matchdays = [
+    { id: 'md-1', date: '2026-12-02', label: 'Woensdag 2 dec' },
+    { id: 'md-2', date: '2026-12-09', label: 'Woensdag 9 dec' },
+    { id: 'md-3', date: '2026-12-16', label: 'Woensdag 16 dec' },
+  ];
+  const matches = [
+    // Maarten + Joris: 1/1 (100%)
+    { id: 'm1', matchdayId: 'md-1', roundNumber: 1, courtNumber: 1, teamAIds: ['maarten', 'joris'], teamBIds: ['bert', 'dirk'], teamARating: 43, teamBRating: 40, sets: [{ a: 6, b: 4 }], completed: true },
+    // Maarten + Tom: 2/2 (100%) of 2/3 (67%) -> >=2 matchen wint van losse 1/1
+    { id: 'm2', matchdayId: 'md-2', roundNumber: 1, courtNumber: 1, teamAIds: ['maarten', 'tom'], teamBIds: ['bert', 'dirk'], teamARating: 45, teamBRating: 40, sets: [{ a: 6, b: 3 }], completed: true },
+    { id: 'm3', matchdayId: 'md-2', roundNumber: 2, courtNumber: 1, teamAIds: ['maarten', 'tom'], teamBIds: ['bert', 'dirk'], teamARating: 45, teamBRating: 40, sets: [{ a: 4, b: 6 }], completed: true },
+    // Maarten wint R1 en verliest R2 op md-2 -> saldo 1W/1V = NIET vervloekt!
+    // Op md-3 verliest Maarten beide -> saldo 0W/1V = WEL vervloekt!
+    { id: 'm4', matchdayId: 'md-3', roundNumber: 1, courtNumber: 1, teamAIds: ['maarten', 'tom'], teamBIds: ['bert', 'dirk'], teamARating: 45, teamBRating: 40, sets: [{ a: 3, b: 6 }], completed: true },
+  ];
+  const picks = [
+    { id: 'p1', matchdayId: 'md-2', managerId: 'berty', pickedPlayerIds: ['maarten', 'tom'], captainId: 'maarten', totalCost: 45 },
+    { id: 'p2', matchdayId: 'md-3', managerId: 'berty', pickedPlayerIds: ['maarten', 'tom'], captainId: 'maarten', totalCost: 45 },
+  ];
+  const stats = computePlayerStats(DEFAULT_PLAYERS, matches, picks, [], matchdays);
+  const maarten = stats.find((s) => s.player.id === 'maarten');
+  assert.equal(maarten.bestPartner.player.id, 'tom', 'Partner met >=2 matchen moet voorrang krijgen op enkele 1/1');
+  assert.equal(maarten.captainCurseCount, 1, 'Alleen speeldagen met meer verlies dan winst tellen als Kapiteinsvloek');
+});
+
+test('Datumlabel gebruikt echte weekdag & savePushSubscription weigert niet-HTTPS endpoints', async () => {
+  assert.equal(formatMatchdayLabel('2026-12-16'), 'Woensdag 16 dec');
+  assert.match(formatMatchdayLabel('2026-12-18'), /^Vrijdag /);
+
+  await assert.rejects(
+    () => store.savePushSubscription('berty', { endpoint: 'http://insecure.example/push', keys: {} }),
+    /HTTPS/
+  );
 });

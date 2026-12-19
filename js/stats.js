@@ -37,8 +37,15 @@ export function computePlayerStats(players, matches, fantasyPicks, awards, match
       return dateA.localeCompare(dateB) || (a.roundNumber - b.roundNumber) || (a.courtNumber - b.courtNumber);
     });
 
-  // Track wie er per speeldag won of verloor (voor Vloek van de Kapitein)
-  const playerLostMatchday = new Set(); // `${matchdayId}|${playerId}`
+  // Track winst/verlies per speeldag per speler (voor Vloek van de Kapitein)
+  const matchdayRecord = new Map(); // `${matchdayId}|${playerId}` -> { wins, losses }
+  function recordMatchdayOutcome(matchdayId, playerId, didWin, didLose) {
+    const k = `${matchdayId}|${playerId}`;
+    const rec = matchdayRecord.get(k) || { wins: 0, losses: 0 };
+    if (didWin) rec.wins += 1;
+    if (didLose) rec.losses += 1;
+    matchdayRecord.set(k, rec);
+  }
 
   for (const m of completedMatches) {
     const res = evaluateMatchScore(m);
@@ -93,6 +100,7 @@ export function computePlayerStats(players, matches, fantasyPicks, awards, match
           st.wins += 1;
           st.currentStreak = st.currentStreak > 0 ? st.currentStreak + 1 : 1;
           st.bestStreak = Math.max(st.bestStreak, st.currentStreak);
+          recordMatchdayOutcome(m.matchdayId, pid, true, false);
           if (side.oppRating - side.myRating >= FANTASY_RULES.GIANT_KILLER_THRESHOLD) {
             st.giantKillerWins += 1;
           }
@@ -102,7 +110,7 @@ export function computePlayerStats(players, matches, fantasyPicks, awards, match
         } else if (side.lost) {
           st.losses += 1;
           st.currentStreak = st.currentStreak < 0 ? st.currentStreak - 1 : -1;
-          playerLostMatchday.add(`${m.matchdayId}|${pid}`);
+          recordMatchdayOutcome(m.matchdayId, pid, false, true);
         }
 
         // Partner stats
@@ -124,12 +132,13 @@ export function computePlayerStats(players, matches, fantasyPicks, awards, match
     st.awardCounts[aw.awardKey] = (st.awardCounts[aw.awardKey] || 0) + 1;
   }
 
-  // Kapiteinsvloek tellen
+  // Kapiteinsvloek tellen: enkel als kapitein op die speeldag meer verloor dan won
   for (const pick of fantasyPicks || []) {
     const st = byId.get(pick.captainId);
     if (!st) continue;
     st.captainPickedCount += 1;
-    if (playerLostMatchday.has(`${pick.matchdayId}|${pick.captainId}`)) {
+    const rec = matchdayRecord.get(`${pick.matchdayId}|${pick.captainId}`);
+    if (rec && rec.losses > rec.wins) {
       st.captainCurseCount += 1;
     }
   }
@@ -140,15 +149,20 @@ export function computePlayerStats(players, matches, fantasyPicks, awards, match
     const gameDiff = st.gamesWon - st.gamesLost;
     const setDiff = st.setsWon - st.setsLost;
 
-    // Beste partner (min. 1 match samen)
+    // Beste partner: geef voorrang aan duo's met >= 2 matchen samen boven een toevallige 1/1
     let bestPartner = null;
     for (const [partnerId, ps] of st.partnerStats.entries()) {
       const pct = ps.wins / ps.played;
-      if (
+      const meetsMin = ps.played >= 2;
+      const bestMeetsMin = bestPartner ? bestPartner.played >= 2 : false;
+      const isBetter =
         !bestPartner ||
-        pct > bestPartner.pct ||
-        (pct === bestPartner.pct && ps.wins > bestPartner.wins)
-      ) {
+        (meetsMin && !bestMeetsMin) ||
+        (meetsMin === bestMeetsMin &&
+          (pct > bestPartner.pct ||
+            (pct === bestPartner.pct && ps.wins > bestPartner.wins) ||
+            (pct === bestPartner.pct && ps.wins === bestPartner.wins && ps.played > bestPartner.played)));
+      if (isBetter) {
         const partnerObj = byId.get(partnerId)?.player;
         if (partnerObj) {
           bestPartner = { player: partnerObj, played: ps.played, wins: ps.wins, pct };
