@@ -23,7 +23,6 @@ import {
 } from './shuffler.js';
 import {
   exportStateBackup,
-  getSavedSessionPlayerId,
   resetLocalDemoData,
   setSavedSessionPlayerId,
   store,
@@ -404,11 +403,42 @@ async function init() {
   });
 
   await reloadData(true);
+
+  store
+    .onAuthStateChange((event, playerId) => {
+      if (event === 'SIGNED_OUT' || (ui.state?.mode === 'supabase' && ui.currentUserId && !playerId)) {
+        ui.currentUserId = null;
+        ui.modal = null;
+        ui.draftMatchdayId = null;
+        ui.selectedMatchdayId = null;
+        reloadData(false, true);
+      }
+    })
+    .catch(() => {});
 }
 
 async function reloadData(initial = false, silent = false) {
   try {
+    const authPlayerId = await store.getAuthenticatedPlayerId();
+
+    // Na strict RLS mag `anon` geen beschermde tabellen lezen: laad eerst alleen players_public
+    if (!authPlayerId) {
+      ui.currentUserId = null;
+      ui.state = await store.loadPlayersPublic();
+      render();
+      return;
+    }
+
     ui.state = await store.loadAll();
+    if (!getPlayersMap(ui.state).has(authPlayerId)) {
+      await store.signOut();
+      ui.currentUserId = null;
+      ui.state = await store.loadPlayersPublic();
+      render();
+      return;
+    }
+
+    ui.currentUserId = authPlayerId;
     ui.state.matchdays.sort((a, b) => b.date.localeCompare(a.date));
 
     if (ui.state.matchdays.length === 0) {
@@ -439,13 +469,7 @@ async function reloadData(initial = false, silent = false) {
       ui.selectedMatchdayId = upcomingOpen[0]?.id || openMds[0]?.id || ui.state.matchdays[0]?.id || null;
     }
 
-    if (initial) {
-      const savedId = getSavedSessionPlayerId();
-      if (savedId && getPlayersMap(ui.state).has(savedId)) {
-        ui.currentUserId = savedId;
-        syncFantasyDraft();
-      }
-    }
+    syncFantasyDraft();
     render();
     if (!initial && !silent) showToast('Gegevens bijgewerkt.');
   } catch (err) {
@@ -583,8 +607,8 @@ async function handlePinDigit(digit) {
       }
       await withAction(async () => {
         await store.setPlayerPin(ui.state, player.id, entered);
+        if (ui.state.mode === 'local') setSavedSessionPlayerId(player.id);
         ui.currentUserId = player.id;
-        setSavedSessionPlayerId(player.id);
         ui.pinPlayerId = null;
         ui.pinBuffer = '';
         ui.pinSetupFirst = null;
@@ -592,8 +616,8 @@ async function handlePinDigit(digit) {
         ui.pinLockedUntil = 0;
         persistPinGuard();
         clearPinLockTimer();
+        await reloadData(true, true);
         showToast(`Welkom ${player.shortName}.`);
-        render();
       });
       return;
     }
@@ -601,15 +625,15 @@ async function handlePinDigit(digit) {
     await withAction(async () => {
       const ok = await store.verifyPlayerPin(ui.state, player.id, entered);
       if (ok) {
+        if (ui.state.mode === 'local') setSavedSessionPlayerId(player.id);
         ui.currentUserId = player.id;
-        setSavedSessionPlayerId(player.id);
         ui.pinPlayerId = null;
         ui.pinBuffer = '';
         ui.pinFailedAttempts = 0;
         ui.pinLockedUntil = 0;
         persistPinGuard();
         clearPinLockTimer();
-        render();
+        await reloadData(true, true);
       } else {
         ui.pinBuffer = '';
         ui.pinFailedAttempts += 1;
@@ -1205,13 +1229,17 @@ function bindAppEvents() {
   );
 
   // Settings actions
-  document.getElementById('btn-logout')?.addEventListener('click', () => {
-    setSavedSessionPlayerId(null);
-    ui.currentUserId = null;
-    ui.modal = null;
-    ui.draftMatchdayId = null;
-    render();
-  });
+  document.getElementById('btn-logout')?.addEventListener('click', () =>
+    withAction(async () => {
+      await store.signOut();
+      ui.currentUserId = null;
+      ui.modal = null;
+      ui.draftMatchdayId = null;
+      ui.selectedMatchdayId = null;
+      ui.state = await store.loadPlayersPublic();
+      render();
+    })
+  );
 
   document.getElementById('btn-add-sub')?.addEventListener('click', () =>
     withAction(async () => {

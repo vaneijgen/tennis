@@ -699,3 +699,32 @@ test('Datumlabel gebruikt echte weekdag & savePushSubscription weigert niet-HTTP
     /HTTPS/
   );
 });
+
+test('Lokale auth-lifecycle: loadPlayersPublic, getAuthenticatedPlayerId & signOut', async () => {
+  const prevUrl = CONFIG.SUPABASE_URL;
+  CONFIG.SUPABASE_URL = '';
+  const mem = new Map();
+  globalThis.localStorage = {
+    getItem: (k) => mem.get(k) ?? null,
+    setItem: (k, v) => mem.set(k, String(v)),
+    removeItem: (k) => mem.delete(k),
+  };
+
+  try {
+    assert.equal(await store.getAuthenticatedPlayerId(), null);
+    const pub = await store.loadPlayersPublic();
+    assert.equal(pub.mode, 'local');
+    assert.ok(pub.players.length >= 9);
+
+    await store.setPlayerPin(pub, 'berty', '2468');
+    assert.equal(await store.verifyPlayerPin(pub, 'berty', '0000'), false);
+    assert.equal(await store.verifyPlayerPin(pub, 'berty', '2468'), true);
+
+    globalThis.localStorage.setItem('tennis_woensdag_session_v2', 'berty');
+    assert.equal(await store.getAuthenticatedPlayerId(), 'berty');
+    await store.signOut();
+    assert.equal(await store.getAuthenticatedPlayerId(), null);
+  } finally {
+    CONFIG.SUPABASE_URL = prevUrl;
+  }
+});

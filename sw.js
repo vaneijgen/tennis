@@ -1,5 +1,5 @@
 // Service Worker voor TENNIS OP WOENSDAG (PWA cache + Web Push voor Android & iOS)
-const CACHE_NAME = 'de-beekers-v15';
+const CACHE_NAME = 'de-beekers-v16';
 const FONT_CACHE_NAME = 'de-beekers-fonts-v1';
 const FETCH_TIMEOUT_MS = 3500;
 const CORE_ASSETS = [

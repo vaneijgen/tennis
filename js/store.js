@@ -1,7 +1,8 @@
-// Unified Data Store v2:
-// - Supabase modus: gebruikt veilige server-side bcrypt RPC's (verify_player_pin / set_player_pin)
-//   en leest spelers uit players_public zodat pin_hash nooit naar de browser lekt.
-// - Lokale Demo-modus: gebruikt PBKDF2 (100.000 iteraties + per-speler salt) via Web Crypto API.
+// Unified Data Store v3:
+// - Supabase modus: authenticeert via Edge Function `pin-login` (bcrypt server-side
+//   + echte Supabase Auth JWT sessie met app_metadata.player_id / is_admin).
+//   Leest spelers uit players_public zodat pin_hash nooit naar de browser lekt.
+// - Lokale Demo-modus (?demo=1 of lege config): PBKDF2 (100.000 iteraties + per-speler salt).
 import { CONFIG, isSupabaseConfigured } from './config.js';
 import { createSeedState } from './data/defaultData.js';
 
@@ -48,6 +49,41 @@ async function getSupabase() {
   const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/+esm');
   supabaseClient = createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY);
   return supabaseClient;
+}
+
+async function invokePinLogin(sb, playerId, pin, mode) {
+  const { data, error } = await sb.functions.invoke('pin-login', {
+    body: { playerId, pin: String(pin), mode },
+  });
+
+  if (error) {
+    let status = error.context?.status ?? null;
+    let message = error.message || 'Inloggen mislukt.';
+    if (error.context && typeof error.context.json === 'function') {
+      try {
+        const body = await error.context.clone().json();
+        if (body?.error) message = body.error;
+      } catch {
+        // negeer ongeldige JSON-foutbody
+      }
+    }
+    if (status === 404 || /NOT_FOUND|Function not found/i.test(message)) {
+      throw new Error('Inlogservice (pin-login) is nog niet gedeployed in Supabase.');
+    }
+    if (mode === 'verify' && status === 401) {
+      return { ok: false, error: message };
+    }
+    throw new Error(message);
+  }
+
+  if (!data?.session?.access_token || !data?.session?.refresh_token) {
+    throw new Error('Geen geldige sessie ontvangen van pin-login.');
+  }
+
+  const { error: sessErr } = await sb.auth.setSession(data.session);
+  if (sessErr) throw sessErr;
+
+  return { ok: true, playerId: data.playerId || playerId };
 }
 
 function loadLocalState() {
@@ -189,6 +225,53 @@ const mapAwardFromDb = (r) => ({
 // Public Store API
 // ============================================================
 export const store = {
+  async getAuthenticatedPlayerId() {
+    const sb = await getSupabase();
+    if (!sb) return getSavedSessionPlayerId();
+    const { data, error } = await sb.auth.getSession();
+    if (error || !data?.session?.user) {
+      setSavedSessionPlayerId(null);
+      return null;
+    }
+    return data.session.user.app_metadata?.player_id || null;
+  },
+
+  async onAuthStateChange(handler) {
+    const sb = await getSupabase();
+    if (!sb) return null;
+    const { data } = sb.auth.onAuthStateChange((event, session) => {
+      const playerId = session?.user?.app_metadata?.player_id || null;
+      handler(event, playerId);
+    });
+    return data?.subscription || null;
+  },
+
+  async signOut() {
+    const sb = await getSupabase();
+    setSavedSessionPlayerId(null);
+    if (sb) {
+      await sb.auth.signOut().catch(() => {});
+    }
+  },
+
+  async loadPlayersPublic() {
+    const sb = await getSupabase();
+    if (!sb) {
+      return { mode: 'local', lastSyncedAt: new Date().toISOString(), ...loadLocalState() };
+    }
+    const pRes = await sb.from('players_public').select('*').order('points', { ascending: false });
+    if (pRes.error) throw pRes.error;
+    return {
+      mode: 'supabase',
+      lastSyncedAt: null,
+      players: (pRes.data || []).map(mapPlayerFromDb),
+      matchdays: [],
+      matches: [],
+      fantasyPicks: [],
+      awards: [],
+    };
+  },
+
   async loadAll() {
     const sb = await getSupabase();
     if (!sb) {
@@ -234,11 +317,7 @@ export const store = {
     }
     const sb = await getSupabase();
     if (sb) {
-      const { error } = await sb.rpc('set_player_pin', {
-        p_player_id: playerId,
-        p_pin: String(pin),
-      });
-      if (error) throw error;
+      await invokePinLogin(sb, playerId, pin, 'set');
       const p = state.players.find((x) => x.id === playerId);
       if (p) p.hasPin = true;
       return true;
@@ -257,12 +336,8 @@ export const store = {
   async verifyPlayerPin(state, playerId, pin) {
     const sb = await getSupabase();
     if (sb) {
-      const { data, error } = await sb.rpc('verify_player_pin', {
-        p_player_id: playerId,
-        p_pin: String(pin),
-      });
-      if (error) throw error;
-      return Boolean(data);
+      const res = await invokePinLogin(sb, playerId, pin, 'verify');
+      return Boolean(res.ok);
     }
 
     const p = state.players.find((x) => x.id === playerId);

@@ -2,6 +2,13 @@
 
 All notable improvements to **TENNIS OP WOENSDAG — Tussenstop Fantasy**.
 
+## v1.3.0 — 2026-12-19 (Edge Function JWT Auth Wiring)
+- Added `supabase/functions/pin-login/index.ts` (verifies/sets 4-digit PIN via `service_role` bcrypt RPCs and returns a real Supabase Auth session with immutable `app_metadata`).
+- Wired `js/store.js` (`v3`) with `getAuthenticatedPlayerId()`, `onAuthStateChange()`, `loadPlayersPublic()`, `signOut()`, and `invokePinLogin()` (`sb.auth.setSession()`).
+- Updated `js/app.js` so logged-out visitors load only `players_public` (preventing `401` errors after strict RLS), reload protected tables immediately after JWT login, and listen for `SIGNED_OUT`.
+- Aligned `supabase/auth-rls-upgrade.sql` to read `auth.jwt() -> 'app_metadata'` and revoke `verify_player_pin` / `set_player_pin` from `public, anon, authenticated`.
+- Bumped `sw.js` cache to `de-beekers-v16`.
+
 ## v1.2.0 — 2026-12-19 (Modular Architecture, Dark Mode & UI Security Tests)
 - **Modularized `js/app.js`** from 2,509 lines down to **1,316 lines (-47.5%)** by extracting:
   - `js/ui/icons.js` (inline SVG icon set)
