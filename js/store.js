@@ -59,15 +59,19 @@ async function invokePinLogin(sb, playerId, pin, mode) {
   if (error) {
     let status = error.context?.status ?? null;
     let message = error.message || 'Inloggen mislukt.';
+    let hasFunctionError = false;
     if (error.context && typeof error.context.json === 'function') {
       try {
         const body = await error.context.clone().json();
-        if (body?.error) message = body.error;
+        if (body?.error) {
+          message = body.error;
+          hasFunctionError = true;
+        }
       } catch {
         // negeer ongeldige JSON-foutbody
       }
     }
-    if (status === 404 || /NOT_FOUND|Function not found/i.test(message)) {
+    if (!hasFunctionError && (status === 404 || /NOT_FOUND|Function not found/i.test(message))) {
       throw new Error('Inlogservice (pin-login) is nog niet gedeployed in Supabase.');
     }
     if (mode === 'verify' && status === 401) {
