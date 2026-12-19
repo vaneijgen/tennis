@@ -1,9 +1,10 @@
 // Standaard tennisstatistieken + grappige statistieken
 import { FANTASY_RULES, FUNNY_AWARDS } from './data/defaultData.js';
-import { evaluateMatchScore } from './matchScore.js';
+import { evaluateMatchScore, formatMatchScore } from './matchScore.js';
 
 export function computePlayerStats(players, matches, fantasyPicks, awards, matchdays = []) {
   const byId = new Map();
+  const matchdayById = new Map((matchdays || []).map((md) => [md.id, md]));
   const dateByMatchdayId = new Map((matchdays || []).map((md) => [md.id, md.date || '']));
 
   for (const p of players) {
@@ -22,7 +23,9 @@ export function computePlayerStats(players, matches, fantasyPicks, awards, match
       giantKillerWins: 0,
       currentStreak: 0, // positief = winstreeks, negatief = verliesreeks
       bestStreak: 0,
-      partnerStats: new Map(), // partnerId -> { played, wins }
+      partnerStats: new Map(), // partnerId -> { played, wins, draws, losses, gamesWon, gamesLost }
+      opponentStats: new Map(), // opponentId -> { played, wins, draws, losses, gamesWon, gamesLost }
+      recentMatches: [], // laatste 5 matchen (nieuwste eerst)
       awardCounts: {}, // awardKey -> count
       captainPickedCount: 0,
       captainCurseCount: 0, // gekozen als kapitein maar verloor zijn match
@@ -51,10 +54,14 @@ export function computePlayerStats(players, matches, fantasyPicks, awards, match
     const res = evaluateMatchScore(m);
     const ratingA = Number(m.teamARating ?? 0);
     const ratingB = Number(m.teamBRating ?? 0);
+    const md = matchdayById.get(m.matchdayId);
+    const matchDate = md?.date || '';
+    const matchLabel = md?.label || matchDate || 'Speeldag';
 
     const sides = [
       {
         ids: m.teamAIds || [],
+        oppIds: m.teamBIds || [],
         won: res.aWon,
         draw: res.isDraw,
         lost: res.bWon,
@@ -66,9 +73,11 @@ export function computePlayerStats(players, matches, fantasyPicks, awards, match
         oppBagels: res.bagelsB,
         myRating: ratingA,
         oppRating: ratingB,
+        scoreText: formatMatchScore(m, ', '),
       },
       {
         ids: m.teamBIds || [],
+        oppIds: m.teamAIds || [],
         won: res.bWon,
         draw: res.isDraw,
         lost: res.aWon,
@@ -80,10 +89,15 @@ export function computePlayerStats(players, matches, fantasyPicks, awards, match
         oppBagels: res.bagelsA,
         myRating: ratingB,
         oppRating: ratingA,
+        scoreText: formatMatchScore(
+          { ...m, sets: (res.sets || []).map((s) => ({ a: s.b, b: s.a })) },
+          ', '
+        ),
       },
     ];
 
     for (const side of sides) {
+      const outcome = side.won ? 'W' : side.lost ? 'V' : 'G';
       for (const pid of side.ids) {
         const st = byId.get(pid);
         if (!st) continue;
@@ -114,13 +128,59 @@ export function computePlayerStats(players, matches, fantasyPicks, awards, match
         }
 
         // Partner stats
-        const partnerId = side.ids.find((id) => id !== pid);
-        if (partnerId) {
-          const ps = st.partnerStats.get(partnerId) || { played: 0, wins: 0 };
+        const partnerIds = side.ids.filter((id) => id !== pid);
+        for (const partnerId of partnerIds) {
+          const ps = st.partnerStats.get(partnerId) || {
+            played: 0,
+            wins: 0,
+            draws: 0,
+            losses: 0,
+            gamesWon: 0,
+            gamesLost: 0,
+          };
           ps.played += 1;
           if (side.won) ps.wins += 1;
+          else if (side.draw) ps.draws += 1;
+          else if (side.lost) ps.losses += 1;
+          ps.gamesWon += side.myGames;
+          ps.gamesLost += side.oppGames;
           st.partnerStats.set(partnerId, ps);
         }
+
+        // Tegenstander stats (bij dubbel tellen beide tegenstanders elk +1 mee)
+        for (const oppId of side.oppIds) {
+          if (oppId === pid) continue;
+          const os = st.opponentStats.get(oppId) || {
+            played: 0,
+            wins: 0,
+            draws: 0,
+            losses: 0,
+            gamesWon: 0,
+            gamesLost: 0,
+          };
+          os.played += 1;
+          if (side.won) os.wins += 1;
+          else if (side.draw) os.draws += 1;
+          else if (side.lost) os.losses += 1;
+          os.gamesWon += side.myGames;
+          os.gamesLost += side.oppGames;
+          st.opponentStats.set(oppId, os);
+        }
+
+        st.recentMatches.push({
+          matchId: m.id,
+          matchdayId: m.matchdayId,
+          date: matchDate,
+          label: matchLabel,
+          roundNumber: m.roundNumber,
+          courtNumber: m.courtNumber,
+          outcome,
+          score: side.scoreText,
+          gamesWon: side.myGames,
+          gamesLost: side.oppGames,
+          partnerIds,
+          opponentIds: side.oppIds.filter((id) => id !== pid),
+        });
       }
     }
   }
@@ -151,8 +211,14 @@ export function computePlayerStats(players, matches, fantasyPicks, awards, match
 
     // Beste partner: geef voorrang aan duo's met >= 2 matchen samen boven een toevallige 1/1
     let bestPartner = null;
+    const partnerRows = [];
     for (const [partnerId, ps] of st.partnerStats.entries()) {
-      const pct = ps.wins / ps.played;
+      const partnerObj = byId.get(partnerId)?.player;
+      if (!partnerObj) continue;
+      const pct = ps.played > 0 ? ps.wins / ps.played : 0;
+      const row = { player: partnerObj, ...ps, pct, winPct: Math.round(pct * 100), gameDiff: ps.gamesWon - ps.gamesLost };
+      partnerRows.push(row);
+
       const meetsMin = ps.played >= 2;
       const bestMeetsMin = bestPartner ? bestPartner.played >= 2 : false;
       const isBetter =
@@ -163,12 +229,47 @@ export function computePlayerStats(players, matches, fantasyPicks, awards, match
             (pct === bestPartner.pct && ps.wins > bestPartner.wins) ||
             (pct === bestPartner.pct && ps.wins === bestPartner.wins && ps.played > bestPartner.played)));
       if (isBetter) {
-        const partnerObj = byId.get(partnerId)?.player;
-        if (partnerObj) {
-          bestPartner = { player: partnerObj, played: ps.played, wins: ps.wins, pct };
-        }
+        bestPartner = row;
       }
     }
+    partnerRows.sort(
+      (a, b) => b.wins - a.wins || b.winPct - a.winPct || b.gameDiff - a.gameDiff || b.played - a.played
+    );
+
+    // Tegenstander-statistieken: favoriete tegenstander & angstgegner
+    let bestOpponent = null;
+    let nemesis = null;
+    const opponentRows = [];
+    for (const [oppId, os] of st.opponentStats.entries()) {
+      const oppObj = byId.get(oppId)?.player;
+      if (!oppObj) continue;
+      const pct = os.played > 0 ? os.wins / os.played : 0;
+      const row = { player: oppObj, ...os, pct, winPct: Math.round(pct * 100), gameDiff: os.gamesWon - os.gamesLost };
+      opponentRows.push(row);
+
+      if (os.wins > 0) {
+        const betterFav =
+          !bestOpponent ||
+          os.wins > bestOpponent.wins ||
+          (os.wins === bestOpponent.wins && row.pct > bestOpponent.pct) ||
+          (os.wins === bestOpponent.wins && row.pct === bestOpponent.pct && row.gameDiff > bestOpponent.gameDiff) ||
+          (os.wins === bestOpponent.wins && row.pct === bestOpponent.pct && row.gameDiff === bestOpponent.gameDiff && os.played > bestOpponent.played);
+        if (betterFav) bestOpponent = row;
+      }
+
+      if (os.losses > 0) {
+        const worseNem =
+          !nemesis ||
+          os.losses > nemesis.losses ||
+          (os.losses === nemesis.losses && row.pct < nemesis.pct) ||
+          (os.losses === nemesis.losses && row.pct === nemesis.pct && row.gameDiff < nemesis.gameDiff) ||
+          (os.losses === nemesis.losses && row.pct === nemesis.pct && row.gameDiff === nemesis.gameDiff && os.played > nemesis.played);
+        if (worseNem) nemesis = row;
+      }
+    }
+    opponentRows.sort(
+      (a, b) => b.wins - a.wins || b.winPct - a.winPct || b.gameDiff - a.gameDiff || b.played - a.played
+    );
 
     return {
       ...st,
@@ -176,12 +277,28 @@ export function computePlayerStats(players, matches, fantasyPicks, awards, match
       gameDiff,
       setDiff,
       bestPartner,
+      bestOpponent,
+      nemesis,
+      partnerRows,
+      opponentRows,
+      recentMatches: [...st.recentMatches].reverse().slice(0, 5),
     };
   });
 
   return list.sort(
     (a, b) => b.wins - a.wins || b.winPct - a.winPct || b.setDiff - a.setDiff || b.gameDiff - a.gameDiff
   );
+}
+
+/**
+ * Geeft de onderlinge balans (samen & tegen elkaar) vanuit het perspectief van `viewerStat`.
+ */
+export function getHeadToHeadSummary(viewerStat, targetPlayerId) {
+  if (!viewerStat || !targetPlayerId || viewerStat.player?.id === targetPlayerId) return null;
+  const together = viewerStat.partnerStats?.get(targetPlayerId) || null;
+  const against = viewerStat.opponentStats?.get(targetPlayerId) || null;
+  if (!together && !against) return null;
+  return { together, against };
 }
 
 /**

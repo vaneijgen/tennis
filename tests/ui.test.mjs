@@ -151,6 +151,8 @@ test('Alle views escapen vijandige speler-/datum-/award-invoer (XSS & attribute 
   assertNoUnescapedInjection(renderFantasyTab(ui), 'Fantasy tab');
   assertNoUnescapedInjection(renderStandTab(ui), 'Stand tab');
   assertNoUnescapedInjection(renderStatsTab(ui), 'Stats tab');
+  assert.match(renderStandTab(ui), /data-open-player=/);
+  assert.match(renderStatsTab(ui), /data-open-player=/);
 });
 
 test('Alle 6 modals renderen schoon en escapen vijandige payloads', () => {
@@ -161,6 +163,7 @@ test('Alle 6 modals renderen schoon en escapen vijandige payloads', () => {
     { type: 'addGuest', payload: {} },
     { type: 'newMatchday', payload: {} },
     { type: 'settings', payload: {} },
+    { type: 'playerProfile', payload: { playerId: 'safe-1', history: [ui.currentUserId] } },
     { type: 'confirm', payload: { title: '<script>t</script>', message: '<img src=x onerror=1>', confirmLabel: '<b>OK</b>', confirmTone: 'btn-clay" onclick="evil()' } },
   ];
 
@@ -180,4 +183,18 @@ test('Alle 6 modals renderen schoon en escapen vijandige payloads', () => {
   assert.match(settingsHtml, /data-set-zoom-lock="off"/);
   assert.match(settingsHtml, /tennisstats\.be\/speler\/1026569/);
   assert.equal(settingsHtml.includes('tennisstats.be/speler/123'), false);
+
+  // Player profile modal renders KPIs, back button, valid tennisstats link and H2H
+  const profileHtml = renderModal({ ...ui, modal: { type: 'playerProfile', payload: { playerId: 'safe-1', history: [ui.currentUserId] } } });
+  assert.match(profileHtml, /id="btn-profile-back"/);
+  assert.match(profileHtml, /tennisstats\.be\/speler\/1026569/);
+  assert.match(profileHtml, /Duo's &amp; rivalen|Duo's & rivalen/);
+  assert.match(profileHtml, /Laatste 1 wedstrijden/);
+  assert.match(profileHtml, /Alle partners &amp; tegenstanders|Alle partners & tegenstanders/);
+  assertNoUnescapedInjection(profileHtml, 'Player profile safe-1');
+
+  // Hostile player profile escapes everything cleanly and blocks invalid tennisstats ID
+  const hostileProfileHtml = renderModal({ ...ui, modal: { type: 'playerProfile', payload: { playerId: ui.currentUserId, history: [] } } });
+  assertNoUnescapedInjection(hostileProfileHtml, 'Player profile hostile');
+  assert.equal(hostileProfileHtml.includes('tennisstats.be/speler/123'), false);
 });

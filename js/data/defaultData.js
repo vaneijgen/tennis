@@ -147,7 +147,7 @@ export const FUNNY_AWARDS = [
   },
   {
     key: 'netband',
-    emoji: '🕸️',
+    emoji: '🍀',
     title: 'Geluksvogel',
     description: 'Meeste geluksballen via de netband',
     fantasyPoints: -2,

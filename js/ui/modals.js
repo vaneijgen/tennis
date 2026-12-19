@@ -10,6 +10,7 @@ import {
   formatMatchScore,
   isCompletedSet,
 } from '../matchScore.js';
+import { computePlayerStats, getHeadToHeadSummary } from '../stats.js';
 import {
   escapeHtml,
   getCurrentUser,
@@ -321,6 +322,222 @@ export function renderModal(ui) {
               Privacy: enkel spelersnamen, scores en Fantasy-keuzes voor de tennisgroep. Geen e-mails of tracking.
             </p>
           </div>
+        </div>
+      </div>
+    `;
+  }
+
+  if (type === 'playerProfile') {
+    const playerStats = computePlayerStats(
+      ui.state.players,
+      ui.state.matches,
+      ui.state.fantasyPicks,
+      ui.state.awards,
+      ui.state.matchdays
+    );
+    const rankIdx = playerStats.findIndex((s) => s.player.id === payload.playerId);
+    if (rankIdx === -1) return '';
+    const st = playerStats[rankIdx];
+    const rank = rankIdx + 1;
+    const p = st.player;
+    const tsId = safeTennisStatsId(p.tennisstatsId || DEFAULT_PLAYERS_BY_ID.get(p.id)?.tennisstatsId);
+    const history = Array.isArray(payload.history) ? payload.history : [];
+    const viewerId = getCurrentUser(ui)?.id;
+    const viewerStat = viewerId ? playerStats.find((s) => s.player.id === viewerId) : null;
+    const h2h = viewerStat && viewerId !== p.id ? getHeadToHeadSummary(viewerStat, p.id) : null;
+    const gameDiffLabel = st.gameDiff > 0 ? `+${st.gameDiff}` : `${st.gameDiff}`;
+    const setDiffLabel = st.setDiff > 0 ? `+${st.setDiff}` : `${st.setDiff}`;
+    const currentStreakLabel =
+      st.currentStreak > 0
+        ? `${st.currentStreak}W op rij`
+        : st.currentStreak < 0
+          ? `${Math.abs(st.currentStreak)}V op rij`
+          : '—';
+
+    const awardBadges = [];
+    if (st.giantKillerWins > 0) awardBadges.push(`⚔️ Reuzendoder ${st.giantKillerWins}x`);
+    if (st.bagelsGiven > 0) awardBadges.push(`🥯 Bagels ${st.bagelsGiven}x`);
+    if (st.captainCurseCount > 0) awardBadges.push(`🏴‍☠️ Kapiteinsvloek ${st.captainCurseCount}x`);
+    for (const aw of FUNNY_AWARDS) {
+      const count = st.awardCounts[aw.key] || 0;
+      if (count > 0) awardBadges.push(`${aw.emoji} ${aw.title} ${count}x`);
+    }
+
+    const formatRelSub = (row) => {
+      const diff = row.gameDiff > 0 ? `+${row.gameDiff}` : `${row.gameDiff}`;
+      return `${row.wins}-${row.draws}-${row.losses} · ${row.winPct}% · ${diff} g`;
+    };
+
+    return `
+      <div class="modal-backdrop" id="modal-backdrop">
+        <div class="modal modal-profile" role="dialog" aria-modal="true" aria-labelledby="modal-title-profile">
+          <div class="card-header modal-header-sticky">
+            <div class="row-gap-8">
+              ${history.length > 0 ? `<button type="button" class="btn btn-outline btn-sm" id="btn-profile-back" aria-label="Terug naar vorig profiel">← Terug</button>` : `<span class="section-label">Spelersprofiel</span>`}
+            </div>
+            <button type="button" class="btn btn-outline btn-sm" id="btn-close-modal">Sluiten</button>
+          </div>
+
+          <div class="profile-modal-head">
+            <span class="avatar avatar-lg" style="background:${safeHexColor(p.avatarColor)}" aria-hidden="true">${initials(p.name)}</span>
+            <div class="profile-head-meta">
+              <h2 class="card-title" id="modal-title-profile">${escapeHtml(p.name)}${p.isReplacement ? ` <span class="tag tag-neutral tag-tiny">Gast</span>` : ''}</h2>
+              <div class="muted text-xs mt-2">
+                #${rank} in klassement · ${p.points} ptn · ${st.winPct}% winst
+              </div>
+              ${tsId ? `
+                <div class="mt-6">
+                  <a href="https://tennisstats.be/speler/${tsId}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">Enkel-klassement ↗</a>
+                </div>
+              ` : ''}
+            </div>
+          </div>
+
+          <div class="profile-kpi-grid">
+            <div class="profile-kpi">
+              <div class="profile-kpi-label">W-G-V</div>
+              <div class="profile-kpi-val">${st.wins}-${st.draws}-${st.losses}</div>
+              <div class="profile-kpi-sub">${st.played} gespeeld</div>
+            </div>
+            <div class="profile-kpi">
+              <div class="profile-kpi-label">Sets</div>
+              <div class="profile-kpi-val">${st.setsWon}-${st.setsLost}</div>
+              <div class="profile-kpi-sub">Saldo ${setDiffLabel}</div>
+            </div>
+            <div class="profile-kpi">
+              <div class="profile-kpi-label">Games</div>
+              <div class="profile-kpi-val">${st.gamesWon}-${st.gamesLost}</div>
+              <div class="profile-kpi-sub">Saldo ${gameDiffLabel}</div>
+            </div>
+            <div class="profile-kpi">
+              <div class="profile-kpi-label">Reeks</div>
+              <div class="profile-kpi-val">${st.bestStreak}</div>
+              <div class="profile-kpi-sub">Nu: ${escapeHtml(currentStreakLabel)}</div>
+            </div>
+          </div>
+
+          ${viewerId && viewerId !== p.id ? `
+            <div class="profile-h2h-box">
+              <div class="section-label mb-6">Jij vs. ${escapeHtml(p.shortName)}</div>
+              ${h2h ? `
+                <div class="profile-h2h-grid">
+                  <div>
+                    <span class="muted text-xxs">Samen als duo</span>
+                    <div><strong>${h2h.together ? `${h2h.together.wins}W-${h2h.together.draws}G-${h2h.together.losses}V` : 'Nog niet'}</strong></div>
+                  </div>
+                  <div>
+                    <span class="muted text-xxs">Tegen elkaar (jouw balans)</span>
+                    <div><strong>${h2h.against ? `${h2h.against.wins}W-${h2h.against.draws}G-${h2h.against.losses}V` : 'Nog niet'}</strong></div>
+                  </div>
+                </div>
+              ` : `<div class="muted text-xs">Nog geen onderlinge wedstrijden gespeeld.</div>`}
+            </div>
+          ` : ''}
+
+          <div class="settings-section-sm">
+            <div class="section-label mb-8">Duo's & rivalen</div>
+            <div class="profile-rel-list">
+              ${st.bestPartner ? `
+                <button type="button" class="profile-rel-btn" data-open-player="${escapeHtml(st.bestPartner.player.id)}">
+                  <span class="avatar avatar-sm" style="background:${safeHexColor(st.bestPartner.player.avatarColor)}" aria-hidden="true">${initials(st.bestPartner.player.name)}</span>
+                  <span class="profile-rel-body">
+                    <span class="profile-rel-kicker">Beste partner</span>
+                    <strong>${escapeHtml(st.bestPartner.player.name)}</strong>
+                    <span class="muted text-xxs">${escapeHtml(formatRelSub(st.bestPartner))}</span>
+                  </span>
+                  <span class="profile-chevron" aria-hidden="true">›</span>
+                </button>
+              ` : `<div class="muted text-xs">Nog geen dubbelpartner geregistreerd.</div>`}
+
+              ${st.bestOpponent ? `
+                <button type="button" class="profile-rel-btn" data-open-player="${escapeHtml(st.bestOpponent.player.id)}">
+                  <span class="avatar avatar-sm" style="background:${safeHexColor(st.bestOpponent.player.avatarColor)}" aria-hidden="true">${initials(st.bestOpponent.player.name)}</span>
+                  <span class="profile-rel-body">
+                    <span class="profile-rel-kicker">Favoriete tegenstander</span>
+                    <strong>${escapeHtml(st.bestOpponent.player.name)}</strong>
+                    <span class="muted text-xxs">${escapeHtml(formatRelSub(st.bestOpponent))}</span>
+                  </span>
+                  <span class="profile-chevron" aria-hidden="true">›</span>
+                </button>
+              ` : `<div class="muted text-xs">Nog geen zeges tegen een tegenstander.</div>`}
+
+              ${st.nemesis ? `
+                <button type="button" class="profile-rel-btn" data-open-player="${escapeHtml(st.nemesis.player.id)}">
+                  <span class="avatar avatar-sm" style="background:${safeHexColor(st.nemesis.player.avatarColor)}" aria-hidden="true">${initials(st.nemesis.player.name)}</span>
+                  <span class="profile-rel-body">
+                    <span class="profile-rel-kicker">Angstgegner</span>
+                    <strong>${escapeHtml(st.nemesis.player.name)}</strong>
+                    <span class="muted text-xxs">${escapeHtml(formatRelSub(st.nemesis))}</span>
+                  </span>
+                  <span class="profile-chevron" aria-hidden="true">›</span>
+                </button>
+              ` : ''}
+            </div>
+          </div>
+
+          ${st.recentMatches.length > 0 ? `
+            <div class="settings-section-sm">
+              <div class="section-label mb-8">Laatste ${st.recentMatches.length} wedstrijden</div>
+              <div class="recent-match-list">
+                ${st.recentMatches.map((rm) => {
+                  const oppNames = rm.opponentIds.map((id) => playersMap.get(id)?.shortName || id).join(' & ');
+                  const partnerNames = rm.partnerIds.map((id) => playersMap.get(id)?.shortName || id).join(' & ');
+                  const badgeCls = rm.outcome === 'W' ? 'is-w' : rm.outcome === 'V' ? 'is-l' : 'is-d';
+                  return `
+                    <div class="recent-match-row">
+                      <span class="form-badge ${badgeCls}" aria-label="${rm.outcome === 'W' ? 'Gewonnen' : rm.outcome === 'V' ? 'Verloren' : 'Gelijkspel'}">${rm.outcome}</span>
+                      <div class="recent-match-body">
+                        <div class="recent-match-title">vs. ${escapeHtml(oppNames)}</div>
+                        <div class="muted text-xxs">${escapeHtml(rm.label)}${partnerNames ? ` · met ${escapeHtml(partnerNames)}` : ''}</div>
+                      </div>
+                      <strong class="recent-match-score">${escapeHtml(rm.score)}</strong>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          ` : ''}
+
+          ${awardBadges.length > 0 ? `
+            <div class="settings-section-sm">
+              <div class="section-label mb-8">Prijzen & awards</div>
+              <div class="row-gap-6 wrap">
+                ${awardBadges.map((b) => `<span class="tag tag-gold">${escapeHtml(b)}</span>`).join('')}
+              </div>
+            </div>
+          ` : ''}
+
+          ${(st.partnerRows.length > 0 || st.opponentRows.length > 0) ? `
+            <details class="breakdown-details mt-10">
+              <summary>Alle partners & tegenstanders</summary>
+              ${st.partnerRows.length > 0 ? `
+                <div class="section-label mt-10 mb-6">Partners</div>
+                <div class="profile-details-table">
+                  ${st.partnerRows.map((row) => `
+                    <button type="button" class="profile-detail-row" data-open-player="${escapeHtml(row.player.id)}">
+                      <span class="profile-detail-name">${escapeHtml(row.player.shortName)}</span>
+                      <span class="muted text-xs">${row.wins}-${row.draws}-${row.losses}</span>
+                      <span class="cell-win text-xs">${row.winPct}%</span>
+                      <span class="profile-chevron" aria-hidden="true">›</span>
+                    </button>
+                  `).join('')}
+                </div>
+              ` : ''}
+              ${st.opponentRows.length > 0 ? `
+                <div class="section-label mt-10 mb-6">Tegenstanders (W-G-V)</div>
+                <div class="profile-details-table">
+                  ${st.opponentRows.map((row) => `
+                    <button type="button" class="profile-detail-row" data-open-player="${escapeHtml(row.player.id)}">
+                      <span class="profile-detail-name">${escapeHtml(row.player.shortName)}</span>
+                      <span class="muted text-xs">${row.wins}-${row.draws}-${row.losses}</span>
+                      <span class="cell-win text-xs">${row.winPct}%</span>
+                      <span class="profile-chevron" aria-hidden="true">›</span>
+                    </button>
+                  `).join('')}
+                </div>
+              ` : ''}
+            </details>
+          ` : ''}
         </div>
       </div>
     `;

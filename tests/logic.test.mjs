@@ -22,7 +22,7 @@ import {
   isFantasyClosed,
   validateFantasyPick,
 } from '../js/fantasy.js';
-import { computeFunnyHighlights, computePlayerStats } from '../js/stats.js';
+import { computeFunnyHighlights, computePlayerStats, getHeadToHeadSummary } from '../js/stats.js';
 import { evaluateMatchScore, formatMatchScore } from '../js/matchScore.js';
 import { formatDrawForWhatsApp, formatRecapForWhatsApp } from '../js/share.js';
 import { exportStateBackup, hashPinLocal, store } from '../js/store.js';
@@ -727,4 +727,75 @@ test('Lokale auth-lifecycle: loadPlayersPublic, getAuthenticatedPlayerId & signO
   } finally {
     CONFIG.SUPABASE_URL = prevUrl;
   }
+});
+
+test('Stats: opponentStats, bestOpponent, nemesis, recentMatches & head-to-head', () => {
+  const matchdays = [
+    { id: 'md-a', date: '2026-12-02', label: 'Woensdag 2 dec' },
+    { id: 'md-b', date: '2026-12-09', label: 'Woensdag 9 dec' },
+    { id: 'md-c', date: '2026-12-16', label: 'Woensdag 16 dec' },
+  ];
+  const matches = [
+    {
+      id: 'm1',
+      matchdayId: 'md-a',
+      roundNumber: 1,
+      courtNumber: 1,
+      teamAIds: ['maarten', 'joris'],
+      teamBIds: ['bert', 'dirk'],
+      teamARating: 43,
+      teamBRating: 40,
+      sets: [{ a: 6, b: 2 }],
+      completed: true,
+    },
+    {
+      id: 'm2',
+      matchdayId: 'md-b',
+      roundNumber: 1,
+      courtNumber: 1,
+      teamAIds: ['maarten', 'joris'],
+      teamBIds: ['bert', 'tom'],
+      teamARating: 43,
+      teamBRating: 35,
+      sets: [{ a: 6, b: 4 }],
+      completed: true,
+    },
+    {
+      id: 'm3',
+      matchdayId: 'md-c',
+      roundNumber: 1,
+      courtNumber: 1,
+      teamAIds: ['tim', 'dirk'],
+      teamBIds: ['maarten', 'tom'],
+      teamARating: 35,
+      teamBRating: 45,
+      sets: [{ a: 6, b: 3 }],
+      completed: true,
+    },
+  ];
+
+  const stats = computePlayerStats(DEFAULT_PLAYERS, matches, [], [], matchdays);
+  const maarten = stats.find((s) => s.player.id === 'maarten');
+  const bert = stats.find((s) => s.player.id === 'bert');
+
+  // Maarten won 2x tegen Bert (en 1x tegen Dirk/Tom) -> Bert is favoriete tegenstander
+  assert.equal(maarten.bestOpponent.player.id, 'bert');
+  assert.equal(maarten.bestOpponent.wins, 2);
+  // Maarten verloor 1x van Tim (0-1) en 1x van Dirk (1-1) -> Tim heeft lagere win% (0% < 50%) = Angstgegner
+  assert.equal(maarten.nemesis.player.id, 'tim');
+  assert.equal(maarten.nemesis.losses, 1);
+  // Recent matches nieuwste eerst
+  assert.equal(maarten.recentMatches.length, 3);
+  assert.equal(maarten.recentMatches[0].matchId, 'm3');
+  assert.equal(maarten.recentMatches[0].outcome, 'V');
+  assert.equal(maarten.recentMatches[2].matchId, 'm1');
+  assert.equal(maarten.recentMatches[2].outcome, 'W');
+
+  // Head-to-head vanuit Bert naar Maarten
+  const h2h = getHeadToHeadSummary(bert, 'maarten');
+  assert.equal(h2h.together, null);
+  assert.equal(h2h.against.played, 2);
+  assert.equal(h2h.against.wins, 0);
+  assert.equal(h2h.against.losses, 2);
+  assert.equal(getHeadToHeadSummary(bert, 'bert'), null);
 });

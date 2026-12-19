@@ -695,13 +695,14 @@ export function renderStandTab(ui) {
               <tr>
                 <td><span class="rank-num">${idx + 1}</span></td>
                 <td>
-                  <div class="row-gap-8">
+                  <button type="button" class="link-row-btn" data-open-player="${escapeHtml(st.player.id)}" aria-label="Bekijk profiel van ${escapeHtml(st.player.name)}">
                     <span class="avatar avatar-sm" style="background:${safeHexColor(st.player.avatarColor)}" aria-hidden="true">${initials(st.player.name)}</span>
-                    <span>
+                    <span class="link-row-name">
                       <strong>${escapeHtml(st.player.shortName)}</strong>
                       ${st.player.isReplacement ? ` <span class="tag tag-neutral tag-tiny">Gast</span>` : ''}
                     </span>
-                  </div>
+                    <span class="profile-chevron" aria-hidden="true">›</span>
+                  </button>
                 </td>
                 <td class="text-center">${st.wins}-${st.draws}-${st.losses}</td>
                 <td class="text-center muted">${st.setsWon}-${st.setsLost}</td>
@@ -737,10 +738,11 @@ export function renderStandTab(ui) {
               <tr>
                 <td><span class="rank-num ${idx === 0 && row.totalPoints > 0 ? 'rank-1' : ''}">${idx + 1}</span></td>
                 <td>
-                  <div class="row-gap-8">
+                  <button type="button" class="link-row-btn" data-open-player="${escapeHtml(row.player.id)}" aria-label="Bekijk profiel van ${escapeHtml(row.player.name)}">
                     <span class="avatar avatar-sm" style="background:${safeHexColor(row.player.avatarColor)}" aria-hidden="true">${initials(row.player.name)}</span>
-                    <strong>${escapeHtml(row.player.shortName)}</strong>
-                  </div>
+                    <span class="link-row-name"><strong>${escapeHtml(row.player.shortName)}</strong></span>
+                    <span class="profile-chevron" aria-hidden="true">›</span>
+                  </button>
                 </td>
                 <td class="text-right muted">${row.lastWeekPoints}</td>
                 <td class="text-right muted">${row.bestWeek}</td>
@@ -793,7 +795,7 @@ export function renderStatsTab(ui) {
       </div>
       <div class="stack-8">
         ${playerStats.map((st) => `
-          <div class="list-card">
+          <button type="button" class="list-card profile-card-clickable" data-open-player="${escapeHtml(st.player.id)}" aria-label="Bekijk volledig profiel van ${escapeHtml(st.player.name)}">
             <div class="list-card-top">
               <div class="row-gap-10">
                 <span class="avatar" style="background:${safeHexColor(st.player.avatarColor)}" aria-hidden="true">${initials(st.player.name)}</span>
@@ -804,15 +806,18 @@ export function renderStatsTab(ui) {
                   </div>
                 </div>
               </div>
-              <span class="tag tag-green">${st.winPct}%</span>
+              <div class="row-gap-6">
+                <span class="tag tag-green">${st.winPct}%</span>
+                <span class="profile-chevron" aria-hidden="true">›</span>
+              </div>
             </div>
             <div class="profile-stats">
               <span>Sets: <strong>${st.setsWon}–${st.setsLost}</strong></span>
               <span>Beste partner: <strong>${st.bestPartner ? `${escapeHtml(st.bestPartner.player.shortName)} (${st.bestPartner.wins}/${st.bestPartner.played})` : '—'}</strong></span>
+              <span>Vaakst verslagen: <strong>${st.bestOpponent ? `${escapeHtml(st.bestOpponent.player.shortName)} (${st.bestOpponent.wins}W)` : '—'}</strong></span>
               <span>Reeks: <strong>${st.bestStreak}</strong></span>
-              <span>Reuzendoder: <strong>${st.giantKillerWins}x</strong></span>
             </div>
-          </div>
+          </button>
         `).join('')}
       </div>
     </section>

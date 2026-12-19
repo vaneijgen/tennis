@@ -190,6 +190,7 @@ function captureFocusDescriptor() {
     'data-delete-award',
     'data-reset-pin',
     'data-delete-guest',
+    'data-open-player',
   ];
   for (const attr of attrs) {
     if (el.hasAttribute?.(attr)) {
@@ -1125,6 +1126,36 @@ function bindAppEvents() {
       render();
     })
   );
+
+  // Spelersprofiel modal openen & onderling doorklikken
+  document.querySelectorAll('[data-open-player]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const pid = btn.dataset.openPlayer;
+      if (!pid || !getPlayersMap(ui.state).has(pid)) return;
+      if (ui.modal?.type === 'playerProfile') {
+        const currentPid = ui.modal.payload.playerId;
+        if (currentPid === pid) return;
+        const history = [...(ui.modal.payload.history || []), currentPid];
+        ui.modal = { type: 'playerProfile', payload: { playerId: pid, history } };
+      } else {
+        ui.lastModalTriggerSelector = captureFocusDescriptor();
+        ui.modal = { type: 'playerProfile', payload: { playerId: pid, history: [] } };
+      }
+      render();
+      document.querySelector('.modal-profile')?.scrollTo?.(0, 0);
+      document.getElementById('btn-close-modal')?.focus();
+    });
+  });
+
+  document.getElementById('btn-profile-back')?.addEventListener('click', () => {
+    if (ui.modal?.type !== 'playerProfile') return;
+    const history = [...(ui.modal.payload.history || [])];
+    const prevId = history.pop();
+    if (!prevId || !getPlayersMap(ui.state).has(prevId)) return;
+    ui.modal = { type: 'playerProfile', payload: { playerId: prevId, history } };
+    render();
+    document.querySelector('.modal-profile')?.scrollTo?.(0, 0);
+  });
 
   // Modal close & actions
   document.getElementById('btn-close-modal')?.addEventListener('click', () => {

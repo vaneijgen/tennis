@@ -1592,6 +1592,269 @@ details.breakdown-details summary::-webkit-details-marker {
 }
 
 /* ============================================================
+   Klikbare spelersnamen & Spelersprofiel-modal
+   ============================================================ */
+.link-row-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  padding: 2px 4px 2px 0;
+  border-radius: 8px;
+  color: inherit;
+  transition: background 0.12s;
+}
+
+.link-row-btn:hover {
+  background: rgba(15, 76, 58, 0.06);
+}
+
+.link-row-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.profile-chevron {
+  margin-left: auto;
+  color: var(--rg-muted);
+  font-size: 16px;
+  line-height: 1;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.profile-card-clickable {
+  display: block;
+  width: 100%;
+  text-align: left;
+  color: inherit;
+  transition: border-color 0.12s, background 0.12s, transform 0.08s;
+}
+
+.profile-card-clickable:hover {
+  border-color: var(--rg-green);
+}
+
+.profile-card-clickable:active {
+  transform: scale(0.99);
+}
+
+.modal-profile {
+  max-height: 88vh;
+  overflow-y: auto;
+}
+
+.profile-modal-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  background: var(--rg-bg);
+  border-radius: 12px;
+  margin-bottom: 12px;
+}
+
+.profile-head-meta {
+  min-width: 0;
+  flex: 1;
+}
+
+.profile-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.profile-kpi {
+  background: var(--rg-bg);
+  border: 1px solid var(--rg-line);
+  border-radius: 10px;
+  padding: 8px 6px;
+  text-align: center;
+}
+
+.profile-kpi-label {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--rg-muted);
+}
+
+.profile-kpi-val {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--rg-ink);
+  margin-top: 2px;
+}
+
+.profile-kpi-sub {
+  font-size: 10px;
+  color: var(--rg-muted);
+  margin-top: 1px;
+}
+
+.profile-h2h-box {
+  background: rgba(15, 76, 58, 0.06);
+  border: 1px solid rgba(15, 76, 58, 0.16);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+}
+
+.profile-h2h-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  font-size: 13px;
+}
+
+.profile-rel-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.profile-rel-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--rg-line);
+  background: var(--rg-bg);
+  color: var(--rg-ink);
+  transition: border-color 0.12s;
+}
+
+.profile-rel-btn:hover {
+  border-color: var(--rg-green);
+}
+
+.profile-rel-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+  line-height: 1.25;
+}
+
+.profile-rel-kicker {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--rg-muted);
+}
+
+.recent-match-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.recent-match-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--rg-bg);
+  border: 1px solid var(--rg-line);
+}
+
+.recent-match-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.recent-match-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.recent-match-score {
+  font-size: 12px;
+  color: var(--rg-ink);
+  white-space: nowrap;
+}
+
+.form-badge {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 800;
+  color: #fff;
+  flex-shrink: 0;
+}
+
+.form-badge.is-w { background: var(--rg-green); }
+.form-badge.is-d { background: var(--rg-muted); }
+.form-badge.is-l { background: var(--rg-clay); }
+
+.profile-details-table {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.profile-detail-row {
+  display: grid;
+  grid-template-columns: 1fr auto auto 14px;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--rg-line);
+  background: var(--rg-bg);
+  color: var(--rg-ink);
+}
+
+.profile-detail-row:hover {
+  border-color: var(--rg-green);
+}
+
+.profile-detail-name {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+@media (max-width: 420px) {
+  .profile-kpi-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .link-row-btn:hover,
+  :root:not([data-theme="light"]) .profile-h2h-box {
+    background: rgba(126, 212, 183, 0.1);
+    border-color: rgba(126, 212, 183, 0.25);
+  }
+}
+
+:root[data-theme="dark"] .link-row-btn:hover,
+:root[data-theme="dark"] .profile-h2h-box {
+  background: rgba(126, 212, 183, 0.1);
+  border-color: rgba(126, 212, 183, 0.25);
+}
+
+/* ============================================================
    Zoom-blokkade (schakelbaar via Instellingen -> Zoom blokkeren)
    ============================================================ */
 :root[data-lock-zoom="true"],
