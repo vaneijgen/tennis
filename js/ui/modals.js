@@ -302,6 +302,7 @@ export function renderModal(ui) {
               Modus: ${ui.state.mode === 'supabase' ? 'Supabase Live' : 'Lokaal (Demo)'} · Sync: ${syncTime}
             </div>
             <div class="row-gap-8 wrap">
+              <button class="btn btn-outline btn-sm" id="btn-refresh-app">App verversen</button>
               <button class="btn btn-outline btn-sm" id="btn-export-backup">Download backup</button>
               ${ui.state.mode === 'local' ? `<button class="btn btn-outline btn-sm" id="btn-reset-demo">Demo resetten</button>` : ''}
             </div>

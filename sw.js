@@ -1,5 +1,5 @@
 // Service Worker voor TENNIS OP WOENSDAG (PWA cache + Web Push voor Android & iOS)
-const CACHE_NAME = 'de-beekers-v19';
+const CACHE_NAME = 'de-beekers-v20';
 const FONT_CACHE_NAME = 'de-beekers-fonts-v1';
 const FETCH_TIMEOUT_MS = 3500;
 const CORE_ASSETS = [
@@ -26,7 +26,18 @@ const CORE_ASSETS = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(CORE_ASSETS)).then(() => self.skipWaiting())
+    caches
+      .open(CACHE_NAME)
+      .then((cache) =>
+        Promise.all(
+          CORE_ASSETS.map(async (url) => {
+            const response = await fetch(new Request(url, { cache: 'reload' }));
+            if (!response.ok) throw new Error(`Precache failed for ${url}: ${response.status}`);
+            await cache.put(url, response);
+          })
+        )
+      )
+      .then(() => self.skipWaiting())
   );
 });
 
@@ -45,11 +56,11 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-function fetchWithTimeout(request, timeoutMs = FETCH_TIMEOUT_MS) {
-  if (typeof AbortController === 'undefined') return fetch(request);
+function fetchWithTimeout(request, timeoutMs = FETCH_TIMEOUT_MS, options = {}) {
+  if (typeof AbortController === 'undefined') return fetch(request, options);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
-  return fetch(request, { signal: controller.signal }).finally(() => clearTimeout(timer));
+  return fetch(request, { ...options, signal: controller.signal }).finally(() => clearTimeout(timer));
 }
 
 self.addEventListener('fetch', (event) => {
@@ -76,9 +87,9 @@ self.addEventListener('fetch', (event) => {
 
   if (url.origin !== self.location.origin) return;
 
-  // Network-first met korte timeout zodat zwakke club-Wi-Fi snel terugvalt op cache
+  // Network-first met cache:'no-cache' (omzeilt GitHub Pages 10m HTTP-cache) + korte timeout
   event.respondWith(
-    fetchWithTimeout(event.request)
+    fetchWithTimeout(event.request, FETCH_TIMEOUT_MS, { cache: 'no-cache' })
       .then((response) => {
         if (response && response.ok && response.type === 'basic') {
           const clone = response.clone();

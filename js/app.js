@@ -339,14 +339,41 @@ async function maybeAutoShuffle(md) {
   return true;
 }
 
+let swRegistration = null;
+let lastSwUpdateCheckAt = 0;
+
+function checkForAppUpdate(force = false) {
+  const now = Date.now();
+  if (!swRegistration) return Promise.resolve();
+  if (!force && now - lastSwUpdateCheckAt < 30000) return Promise.resolve();
+  lastSwUpdateCheckAt = now;
+  return swRegistration.update().catch(() => {});
+}
+
 // ============================================================
 // Init & Sync
 // ============================================================
 async function init() {
   if ('serviceWorker' in navigator) {
+    let hadController = Boolean(navigator.serviceWorker.controller);
+    let reloadingForUpdate = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController) {
+        hadController = true;
+        return;
+      }
+      if (reloadingForUpdate) return;
+      reloadingForUpdate = true;
+      window.location.reload();
+    });
+
     navigator.serviceWorker
-      .register('./sw.js')
-      .then((reg) => reg.pushManager?.getSubscription?.())
+      .register('./sw.js', { updateViaCache: 'none' })
+      .then((reg) => {
+        swRegistration = reg;
+        lastSwUpdateCheckAt = Date.now();
+        return reg.pushManager?.getSubscription?.();
+      })
       .then((sub) => {
         ui.pushSubscribed = Boolean(sub);
       })
@@ -407,6 +434,7 @@ async function init() {
 
   window.addEventListener('online', () => {
     ui.isOffline = false;
+    checkForAppUpdate(true);
     reloadData(false, true);
   });
   window.addEventListener('offline', () => {
@@ -416,6 +444,9 @@ async function init() {
 
   document.addEventListener('visibilitychange', () => {
     const now = Date.now();
+    if (document.visibilityState === 'visible') {
+      checkForAppUpdate();
+    }
     if (
       document.visibilityState === 'visible' &&
       ui.currentUserId &&
@@ -1355,6 +1386,29 @@ function bindAppEvents() {
       });
     });
   });
+
+  document.getElementById('btn-refresh-app')?.addEventListener('click', () =>
+    withAction(async () => {
+      if (navigator.onLine === false) {
+        showToast('Je bent offline — maak eerst verbinding om de nieuwste versie op te halen.', true);
+        return;
+      }
+      showToast('Nieuwste versie ophalen...');
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        await Promise.all(
+          keys
+            .filter((k) => k.startsWith('de-beekers-') && !k.startsWith('de-beekers-fonts-'))
+            .map((k) => caches.delete(k))
+        );
+      }
+      if ('serviceWorker' in navigator) {
+        const reg = swRegistration || (await navigator.serviceWorker.getRegistration());
+        if (reg) await reg.update().catch(() => {});
+      }
+      window.location.reload();
+    })
+  );
 
   document.getElementById('btn-export-backup')?.addEventListener('click', () => {
     const json = exportStateBackup(ui.state);
