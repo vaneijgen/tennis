@@ -155,6 +155,9 @@ test('Alle views escapen vijandige speler-/datum-/award-invoer (XSS & attribute 
   assert.match(woensdagHtml, /id="btn-new-matchday"/);
   assert.match(woensdagHtml, /Nieuwe speeldag/);
   assert.equal(woensdagHtml.includes('+ Woensdag'), false);
+  assert.match(woensdagHtml, /class="attendance-summary"/);
+  assert.match(woensdagHtml, /id="btn-open-guest-modal"/);
+  assert.equal(woensdagHtml.includes('attendance-grid'), false);
   assertNoUnescapedInjection(renderFantasyTab(ui), 'Fantasy tab');
   assertNoUnescapedInjection(renderStandTab(ui), 'Stand tab');
   assertNoUnescapedInjection(renderStatsTab(ui), 'Stats tab');
@@ -230,4 +233,38 @@ test('Alle 6 modals renderen schoon en escapen vijandige payloads', () => {
   assert.equal(summary.kind, 'completed');
   assert.equal(summary.roundsCount, 1);
   assert.match(summary.meta, /1 ronde/);
+
+  // Compact attendance rows separate confirmed, declined & pending cleanly
+  const rsvpUi = {
+    ...ui,
+    state: {
+      ...ui.state,
+      players: [
+        { id: 'p-yes', name: 'Tom Test', shortName: 'Tom', points: 25, isReplacement: false, avatarColor: '#0F4C3A' },
+        { id: 'p-no', name: 'Tim Test', shortName: 'Tim', points: 20, isReplacement: false, avatarColor: '#C2542D' },
+        { id: 'p-wait', name: 'Bart Test', shortName: 'Bart', points: 15, isReplacement: false, avatarColor: '#5A6962' },
+        { id: 'g-yes', name: 'Katleen Gast', shortName: 'Katleen', points: 55, isReplacement: true, avatarColor: '#0F4C3A' },
+      ],
+      matchdays: [
+        {
+          id: 'md-rsvp',
+          date: '2026-12-23',
+          label: 'Woensdag 23 dec',
+          status: 'open',
+          attendingPlayerIds: ['p-yes', 'g-yes'],
+          rsvp: { 'p-yes': 'yes', 'p-no': 'no', 'g-yes': 'yes' },
+        },
+      ],
+      matches: [],
+      awards: [],
+    },
+    currentUserId: 'p-yes',
+    selectedMatchdayId: 'md-rsvp',
+  };
+  const rsvpHtml = renderWoensdagTab(rsvpUi);
+  assert.match(rsvpHtml, /Aanwezig[\s\S]*Tom[\s\S]*Katleen[\s\S]*\(gast\)/);
+  assert.match(rsvpHtml, /Afwezig[\s\S]*Tim/);
+  assert.match(rsvpHtml, /Wachten[\s\S]*Bart/);
+  assert.match(rsvpHtml, /id="btn-open-guest-modal"/);
+  assert.match(rsvpHtml, /data-toggle-attend="g-yes"/);
 });

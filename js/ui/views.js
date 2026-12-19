@@ -210,11 +210,21 @@ export function renderWoensdagTab(ui) {
 
   const rsvpMap = md?.rsvp || {};
   const myStatus = rsvpMap[user.id] || (md?.attendingPlayerIds.includes(user.id) ? 'yes' : null);
-  const attendingCount = md ? md.attendingPlayerIds.length : 0;
+  const attendingIds = md?.attendingPlayerIds || [];
+  const attendingCount = attendingIds.length;
   const canShuffle = [4, 6, 8].includes(attendingCount);
-  const absentNames = corePlayers
-    .filter((p) => rsvpMap[p.id] === 'no')
-    .map((p) => p.shortName);
+  const presentPlayers = md
+    ? [
+        ...corePlayers.filter((p) => attendingIds.includes(p.id)),
+        ...guestPlayers.filter((p) => attendingIds.includes(p.id)),
+      ]
+    : [];
+  const absentPlayers = md
+    ? corePlayers.filter((p) => rsvpMap[p.id] === 'no' && !attendingIds.includes(p.id))
+    : [];
+  const pendingPlayers = md
+    ? corePlayers.filter((p) => !attendingIds.includes(p.id) && rsvpMap[p.id] !== 'no')
+    : [];
 
   const sortedMatchdaysAsc = [...(ui.state.matchdays || [])].sort((a, b) =>
     String(a.date || '').localeCompare(String(b.date || ''))
@@ -300,11 +310,11 @@ export function renderWoensdagTab(ui) {
         </div>
       </section>
 
-      <section class="card">
-        <div class="card-header">
+      <section class="card attendance-card">
+        <div class="card-header attendance-header">
           <div>
             <div class="section-label">Aanwezigheid</div>
-            <h2 class="card-title">${attendingCount} van 8 spelers bevestigd</h2>
+            <h2 class="card-title">${attendingCount} van 8 bevestigd</h2>
           </div>
           <span class="tag ${canShuffle ? 'tag-green' : 'tag-neutral'}">
             ${attendingCount === 8
@@ -317,37 +327,87 @@ export function renderWoensdagTab(ui) {
           </span>
         </div>
 
-        <div class="attendance-grid">
-          ${corePlayers.map((p) => {
-            const st = rsvpMap[p.id] || (md.attendingPlayerIds.includes(p.id) ? 'yes' : 'pending');
-            return `
-              <button class="player-chip status-${st}" data-toggle-attend="${escapeHtml(p.id)}" aria-pressed="${st === 'yes'}">
-                <span>${escapeHtml(p.shortName)}</span>
-                <span class="chip-pts">${p.points}</span>
-              </button>
-            `;
-          }).join('')}
+        <div class="attendance-summary">
+          <div class="attendance-row">
+            <span class="attendance-label">
+              <span class="attendance-dot is-yes" aria-hidden="true"></span>
+              Aanwezig
+            </span>
+            <div class="attendance-names">
+              ${presentPlayers.length === 0
+                ? `<span class="attendance-empty">Nog niemand</span>`
+                : presentPlayers.map((p, idx) => `
+                  <button
+                    type="button"
+                    class="attendance-name is-yes"
+                    data-toggle-attend="${escapeHtml(p.id)}"
+                    aria-pressed="true"
+                    aria-label="${escapeHtml(p.name)} op afwezig zetten"
+                  >${escapeHtml(p.shortName)}${p.isReplacement ? ` <span class="attendance-guest-tag">(gast)</span>` : ''}</button>${idx < presentPlayers.length - 1 ? '<span class="attendance-sep" aria-hidden="true">, </span>' : ''}
+                `).join('')}
+            </div>
+          </div>
+
+          ${absentPlayers.length > 0 ? `
+            <div class="attendance-row">
+              <span class="attendance-label">
+                <span class="attendance-dot is-no" aria-hidden="true"></span>
+                Afwezig
+              </span>
+              <div class="attendance-names">
+                ${absentPlayers.map((p, idx) => `
+                  <button
+                    type="button"
+                    class="attendance-name is-no"
+                    data-toggle-attend="${escapeHtml(p.id)}"
+                    aria-pressed="false"
+                    aria-label="${escapeHtml(p.name)} op aanwezig zetten"
+                  >${escapeHtml(p.shortName)}</button>${idx < absentPlayers.length - 1 ? '<span class="attendance-sep" aria-hidden="true">, </span>' : ''}
+                `).join('')}
+              </div>
+            </div>
+          ` : ''}
+
+          ${pendingPlayers.length > 0 ? `
+            <div class="attendance-row">
+              <span class="attendance-label">
+                <span class="attendance-dot is-pending" aria-hidden="true"></span>
+                Wachten
+              </span>
+              <div class="attendance-names">
+                ${pendingPlayers.map((p, idx) => `
+                  <button
+                    type="button"
+                    class="attendance-name is-pending"
+                    data-toggle-attend="${escapeHtml(p.id)}"
+                    aria-pressed="false"
+                    aria-label="${escapeHtml(p.name)} op aanwezig zetten"
+                  >${escapeHtml(p.shortName)}</button>${idx < pendingPlayers.length - 1 ? '<span class="attendance-sep" aria-hidden="true">, </span>' : ''}
+                `).join('')}
+              </div>
+            </div>
+          ` : ''}
         </div>
 
-        ${absentNames.length > 0 ? `
-          <div class="muted text-xs mt-10">
-            Afwezig: ${escapeHtml(absentNames.join(', '))}
-          </div>
-        ` : ''}
-
-        <div class="section-divider-sm">
-          <div class="section-label mb-8">Gasten</div>
-          <div class="attendance-list">
+        <div class="attendance-guests-row">
+          <div class="attendance-guests-list">
+            <span class="attendance-guests-label">Gasten</span>
             ${guestPlayers.map((p) => {
-              const on = md.attendingPlayerIds.includes(p.id);
+              const on = attendingIds.includes(p.id);
               return `
-                <button class="player-chip ${on ? 'status-yes' : ''}" data-toggle-attend="${escapeHtml(p.id)}" aria-pressed="${on}">
+                <button
+                  type="button"
+                  class="guest-toggle-link ${on ? 'is-yes' : ''}"
+                  data-toggle-attend="${escapeHtml(p.id)}"
+                  aria-pressed="${on}"
+                >
+                  <span class="attendance-dot ${on ? 'is-yes' : 'is-pending'}" aria-hidden="true"></span>
                   <span>${escapeHtml(p.name)}</span>
                   <span class="chip-pts">${p.points}</span>
                 </button>
               `;
             }).join('')}
-            <button class="player-chip player-chip-add" id="btn-open-guest-modal">
+            <button type="button" class="guest-add-link" id="btn-open-guest-modal">
               + Gast toevoegen
             </button>
           </div>
