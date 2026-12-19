@@ -49,6 +49,31 @@ import {
   renderWoensdagTab,
 } from './ui/views.js';
 
+const THEME_STORAGE_KEY = 'tw_theme_mode';
+
+function loadSavedTheme() {
+  try {
+    const val = localStorage.getItem(THEME_STORAGE_KEY);
+    return val === 'light' || val === 'dark' ? val : 'system';
+  } catch {
+    return 'system';
+  }
+}
+
+function applyTheme(mode) {
+  const safe = mode === 'light' || mode === 'dark' ? mode : 'system';
+  if (typeof document !== 'undefined') {
+    if (safe === 'system') document.documentElement.removeAttribute('data-theme');
+    else document.documentElement.setAttribute('data-theme', safe);
+  }
+  try {
+    localStorage.setItem(THEME_STORAGE_KEY, safe);
+  } catch {
+    // negeer opslagfouten in private browsing
+  }
+  return safe;
+}
+
 // ============================================================
 // App State
 // ============================================================
@@ -58,6 +83,7 @@ const ui = {
   activeTab: 'woensdag',
   selectedMatchdayId: null,
   busy: false,
+  themeMode: applyTheme(loadSavedTheme()),
 
   // Login / PIN flow
   pinPlayerId: null,
@@ -493,6 +519,10 @@ async function reloadData(initial = false, silent = false) {
 function render() {
   const root = document.getElementById('app');
   if (!ui.state) return;
+
+  const hasModal = Boolean(ui.modal);
+  document.documentElement?.classList.toggle('has-modal', hasModal);
+  document.body?.classList.toggle('has-modal', hasModal);
 
   const focusSelector = captureFocusDescriptor();
   const prevWinScroll = typeof window !== 'undefined' ? window.scrollY : 0;
@@ -1227,6 +1257,14 @@ function bindAppEvents() {
       render();
     })
   );
+
+  // Theme toggle (Systeem / Licht / Donker)
+  document.querySelectorAll('[data-set-theme]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      ui.themeMode = applyTheme(btn.dataset.setTheme);
+      render();
+    });
+  });
 
   // Settings actions
   document.getElementById('btn-logout')?.addEventListener('click', () =>

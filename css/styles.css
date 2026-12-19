@@ -1063,6 +1063,12 @@ table.rg-table tr:last-child td {
 }
 
 /* Modal */
+html.has-modal,
+body.has-modal {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
 .modal-backdrop {
   position: fixed;
   inset: 0;
@@ -1071,7 +1077,11 @@ table.rg-table tr:last-child td {
   align-items: flex-end;
   justify-content: center;
   z-index: 60;
-  padding: 12px;
+  padding:
+    calc(12px + env(safe-area-inset-top, 0px))
+    12px
+    calc(12px + env(safe-area-inset-bottom, 0px));
+  overscroll-behavior: contain;
 }
 
 @media (min-width: 600px) {
@@ -1083,12 +1093,27 @@ table.rg-table tr:last-child td {
 .modal {
   width: 100%;
   max-width: 440px;
-  max-height: 88vh;
+  max-height: 85vh;
+  max-height: calc(100dvh - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
   overflow-y: auto;
-  background: #fff;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  background: var(--rg-surface);
+  color: var(--rg-ink);
   border-radius: 16px;
   padding: 20px;
   border-top: 3px solid var(--rg-clay);
+}
+
+.modal-header-sticky {
+  position: sticky;
+  top: -20px;
+  z-index: 2;
+  background: var(--rg-surface);
+  margin: -20px -20px 12px;
+  padding: 16px 20px 12px;
+  border-bottom: 1px solid var(--rg-line);
 }
 
 .score-stepper-grid {
@@ -1359,14 +1384,17 @@ body.is-busy .player-chip {
 .inline-input { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--rg-line); background: var(--rg-surface); color: var(--rg-ink); }
 .pts-input-wide { width: 80px; }
 .pts-input { width: 54px; padding: 5px; border-radius: 6px; border: 1px solid var(--rg-line); text-align: center; background: var(--rg-surface); color: var(--rg-ink); }
-.admin-player-list { display: flex; flex-direction: column; gap: 8px; max-height: 220px; overflow-y: auto; }
+.admin-player-list { display: flex; flex-direction: column; gap: 8px; }
+.theme-toggle { display: grid; grid-template-columns: repeat(3, 1fr); width: 100%; background: var(--rg-bg); border: 1px solid var(--rg-line); border-radius: 10px; padding: 3px; gap: 3px; }
+.theme-btn { padding: 8px 10px; border-radius: 7px; font-size: 12.5px; font-weight: 700; color: var(--rg-muted); text-align: center; transition: background 0.12s, color 0.12s; }
+.theme-btn.active { background: var(--rg-green); color: #fff; }
 .admin-player-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 13px; }
 .admin-player-name { font-weight: 600; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .privacy-note { font-size: 11px; margin: 4px 0 0; }
 
-/* Respect system dark mode while keeping Roland Garros identity & AA contrast */
+/* Theme tokens: supports explicit data-theme="light|dark" OR OS default (system) */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --rg-bg: #0F1714;
     --rg-surface: #18231F;
     --rg-ink: #F2EFEA;
@@ -1377,53 +1405,75 @@ body.is-busy .player-chip {
     --rg-gold-soft: #342A12;
   }
 
-  .btn-outline,
-  .player-tile,
-  .player-chip,
-  .matchday-select,
-  .fantasy-row,
-  .bottom-nav,
-  .modal,
-  .form-field input,
-  .form-field select,
-  .set-editor-row.active {
+  :root:not([data-theme="light"]) .btn-outline,
+  :root:not([data-theme="light"]) .player-tile,
+  :root:not([data-theme="light"]) .player-chip,
+  :root:not([data-theme="light"]) .matchday-select,
+  :root:not([data-theme="light"]) .fantasy-row,
+  :root:not([data-theme="light"]) .bottom-nav,
+  :root:not([data-theme="light"]) .modal,
+  :root:not([data-theme="light"]) .form-field input,
+  :root:not([data-theme="light"]) .form-field select,
+  :root:not([data-theme="light"]) .set-editor-row.active {
     background: var(--rg-surface);
     color: var(--rg-ink);
   }
 
-  .tag-clay {
-    color: #F4A58A;
-  }
-
-  .tag-green,
-  .cell-win,
-  .cell-total,
-  .text-green,
-  .score-outcome,
-  details.breakdown-details summary {
-    color: #7ED4B7;
-  }
-
-  .tag-gold,
-  .rank-1 {
-    color: #F7D469;
-  }
-
-  .text-clay,
-  .funny-winner,
-  .nav-btn.active {
-    color: #F29A7C;
-  }
-
-  .player-chip-add {
-    background: var(--rg-surface);
-    color: #F29A7C;
-  }
-
-  .offline-bar {
-    color: #F7B6A0;
-  }
+  :root:not([data-theme="light"]) .tag-clay { color: #F4A58A; }
+  :root:not([data-theme="light"]) .tag-green,
+  :root:not([data-theme="light"]) .cell-win,
+  :root:not([data-theme="light"]) .cell-total,
+  :root:not([data-theme="light"]) .text-green,
+  :root:not([data-theme="light"]) .score-outcome,
+  :root:not([data-theme="light"]) details.breakdown-details summary { color: #7ED4B7; }
+  :root:not([data-theme="light"]) .tag-gold,
+  :root:not([data-theme="light"]) .rank-1 { color: #F7D469; }
+  :root:not([data-theme="light"]) .text-clay,
+  :root:not([data-theme="light"]) .funny-winner,
+  :root:not([data-theme="light"]) .nav-btn.active { color: #F29A7C; }
+  :root:not([data-theme="light"]) .player-chip-add { background: var(--rg-surface); color: #F29A7C; }
+  :root:not([data-theme="light"]) .offline-bar { color: #F7B6A0; }
 }
+
+:root[data-theme="dark"] {
+  --rg-bg: #0F1714;
+  --rg-surface: #18231F;
+  --rg-ink: #F2EFEA;
+  --rg-muted: #AAB7B1;
+  --rg-line: #2B3B35;
+  --rg-green-soft: #14352B;
+  --rg-clay-soft: #361F17;
+  --rg-gold-soft: #342A12;
+}
+
+:root[data-theme="dark"] .btn-outline,
+:root[data-theme="dark"] .player-tile,
+:root[data-theme="dark"] .player-chip,
+:root[data-theme="dark"] .matchday-select,
+:root[data-theme="dark"] .fantasy-row,
+:root[data-theme="dark"] .bottom-nav,
+:root[data-theme="dark"] .modal,
+:root[data-theme="dark"] .form-field input,
+:root[data-theme="dark"] .form-field select,
+:root[data-theme="dark"] .set-editor-row.active {
+  background: var(--rg-surface);
+  color: var(--rg-ink);
+}
+
+:root[data-theme="dark"] .tag-clay { color: #F4A58A; }
+:root[data-theme="dark"] .tag-green,
+:root[data-theme="dark"] .cell-win,
+:root[data-theme="dark"] .cell-total,
+:root[data-theme="dark"] .text-green,
+:root[data-theme="dark"] .score-outcome,
+:root[data-theme="dark"] details.breakdown-details summary { color: #7ED4B7; }
+:root[data-theme="dark"] .tag-gold,
+:root[data-theme="dark"] .rank-1 { color: #F7D469; }
+:root[data-theme="dark"] .text-clay,
+:root[data-theme="dark"] .funny-winner,
+:root[data-theme="dark"] .nav-btn.active { color: #F29A7C; }
+:root[data-theme="dark"] .player-chip-add { background: var(--rg-surface); color: #F29A7C; }
+:root[data-theme="dark"] .offline-bar { color: #F7B6A0; }
 
 .preset-row {
   display: flex;

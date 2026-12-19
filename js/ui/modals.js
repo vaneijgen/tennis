@@ -214,7 +214,7 @@ export function renderModal(ui) {
     return `
       <div class="modal-backdrop" id="modal-backdrop">
         <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title-settings">
-          <div class="card-header">
+          <div class="card-header modal-header-sticky">
             <h2 class="card-title" id="modal-title-settings">Profiel & beheer</h2>
             <button class="btn btn-outline btn-sm" id="btn-close-modal">Sluiten</button>
           </div>
@@ -261,6 +261,20 @@ export function renderModal(ui) {
               </div>
             </div>
           ` : ''}
+
+          <div class="settings-section-sm">
+            <div class="section-label mb-8">Weergave</div>
+            <div class="theme-toggle" role="group" aria-label="Thema kiezen">
+              ${[
+                ['system', 'Systeem'],
+                ['light', 'Licht'],
+                ['dark', 'Donker'],
+              ].map(([val, label]) => {
+                const active = (ui.themeMode || 'system') === val;
+                return `<button class="theme-btn ${active ? 'active' : ''}" data-set-theme="${val}" aria-pressed="${active}">${label}</button>`;
+              }).join('')}
+            </div>
+          </div>
 
           <div class="settings-section-sm">
             <div class="list-card-top mb-6">

@@ -170,9 +170,12 @@ test('Alle 6 modals renderen schoon en escapen vijandige payloads', () => {
     assertNoUnescapedInjection(html, `Modal ${modal.type}`);
   }
 
-  // Settings modal must show active push state and valid tennisstats link only for digits-only ID
-  const settingsHtml = renderModal({ ...ui, modal: { type: 'settings', payload: {} } });
+  // Settings modal must show active push state, theme toggle and valid tennisstats link only for digits-only ID
+  const settingsHtml = renderModal({ ...ui, themeMode: 'light', modal: { type: 'settings', payload: {} } });
   assert.match(settingsHtml, /Aan op toestel/);
+  assert.match(settingsHtml, /data-set-theme="system"/);
+  assert.match(settingsHtml, /data-set-theme="light" aria-pressed="true"/);
+  assert.match(settingsHtml, /data-set-theme="dark"/);
   assert.match(settingsHtml, /tennisstats\.be\/speler\/1026569/);
   assert.equal(settingsHtml.includes('tennisstats.be/speler/123'), false);
 });
