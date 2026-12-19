@@ -29,8 +29,11 @@ export function getFantasyDeadlineLabel(matchday, now = new Date(), matches = []
     day: 'numeric',
     month: 'short',
   });
+  const weekdayShort = deadline
+    .toLocaleDateString('nl-BE', { weekday: 'short' })
+    .replace(/\.$/, '');
   if (closed) {
-    return `Gesloten (wo ${dateStr} om 20:00)`;
+    return `Gesloten (${weekdayShort} ${dateStr} om 20:00)`;
   }
 
   const diffMs = Math.max(0, deadline.getTime() - now.getTime());
@@ -54,7 +57,7 @@ export function getFantasyDeadlineLabel(matchday, now = new Date(), matches = []
   if (isTomorrow) {
     return `Sluit morgen om 20:00 (nog ${diffHours}u ${diffMins}m)`;
   }
-  return `Sluit wo ${dateStr} om 20:00`;
+  return `Sluit ${weekdayShort} ${dateStr} om 20:00`;
 }
 
 export function validateFantasyPick(pickedPlayerIds, captainId, playersById) {

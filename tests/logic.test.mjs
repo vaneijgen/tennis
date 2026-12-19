@@ -7,10 +7,14 @@ import {
   FANTASY_RULES,
   FUNNY_AWARDS,
   addDaysISO,
+  buildCalendarMonthCells,
   cleanMatchdayLabel,
   createSeedState,
+  formatDutchMonthYear,
+  formatDutchShortWeekday,
   formatLocalISO,
   formatMatchdayLabel,
+  parseISODate,
 } from '../js/data/defaultData.js';
 import { shuffleBalancedMatches, swapPlayersInRound } from '../js/shuffler.js';
 import {
@@ -798,4 +802,28 @@ test('Stats: opponentStats, bestOpponent, nemesis, recentMatches & head-to-head'
   assert.equal(h2h.against.wins, 0);
   assert.equal(h2h.against.losses, 2);
   assert.equal(getHeadToHeadSummary(bert, 'bert'), null);
+});
+
+test('Kalenderhelpers & Fantasy deadline werken voor elke weekdag', () => {
+  assert.deepEqual(parseISODate('2026-12-19'), { year: 2026, month: 11, day: 19 });
+  assert.equal(parseISODate('2026-02-30'), null);
+  assert.equal(parseISODate('geen-datum'), null);
+  assert.match(formatDutchMonthYear(2026, 11), /^December 2026$/i);
+  assert.match(formatDutchShortWeekday('2026-12-19'), /^za/i);
+
+  // December 2026 start op dinsdag (1 dec) -> maandag 30 nov als eerste cel
+  const cells = buildCalendarMonthCells(2026, 11);
+  assert.equal(cells.length % 7, 0);
+  assert.equal(cells[0].iso, '2026-11-30');
+  assert.equal(cells[0].inMonth, false);
+  assert.equal(cells[1].iso, '2026-12-01');
+  assert.equal(cells[1].inMonth, true);
+  assert.equal(cells.filter((c) => c.inMonth).length, 31);
+
+  // Deadline op een zaterdag mag niet hardcoded "wo" tonen
+  const satMd = { id: 'md-sat', date: '2026-12-19', status: 'open' };
+  const openLabel = getFantasyDeadlineLabel(satMd, new Date(2026, 11, 15, 12, 0, 0), []);
+  assert.match(openLabel, /^Sluit za 19 dec om 20:00$/);
+  const closedLabel = getFantasyDeadlineLabel(satMd, new Date(2026, 11, 19, 21, 0, 0), []);
+  assert.match(closedLabel, /^Gesloten \(za 19 dec om 20:00\)$/);
 });

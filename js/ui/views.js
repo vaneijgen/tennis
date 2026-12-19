@@ -21,6 +21,7 @@ import { ICONS } from './icons.js';
 import {
   escapeHtml,
   getCurrentUser,
+  getMatchdaySummary,
   getPlayersMap,
   getSelectedMatchday,
   initials,
@@ -215,16 +216,71 @@ export function renderWoensdagTab(ui) {
     .filter((p) => rsvpMap[p.id] === 'no')
     .map((p) => p.shortName);
 
+  const sortedMatchdaysAsc = [...(ui.state.matchdays || [])].sort((a, b) =>
+    String(a.date || '').localeCompare(String(b.date || ''))
+  );
+  const currentIdxAsc = md ? sortedMatchdaysAsc.findIndex((m) => m.id === md.id) : -1;
+  const prevMd = currentIdxAsc > 0 ? sortedMatchdaysAsc[currentIdxAsc - 1] : null;
+  const nextMd =
+    currentIdxAsc >= 0 && currentIdxAsc < sortedMatchdaysAsc.length - 1
+      ? sortedMatchdaysAsc[currentIdxAsc + 1]
+      : null;
+  const summary = getMatchdaySummary(md, ui.state.matches);
+  const totalMatchdays = sortedMatchdaysAsc.length;
+  const matchdayCountText =
+    totalMatchdays === 1 ? 'Maandoverzicht · 1 dag' : `Maandoverzicht · ${totalMatchdays} dagen`;
+
   return `
-    <div class="matchday-bar">
-      <select class="matchday-select" id="select-matchday" aria-label="Kies speeldag">
-        ${ui.state.matchdays.map((m) => `
-          <option value="${escapeHtml(m.id)}" ${m.id === md?.id ? 'selected' : ''}>
-            ${escapeHtml(cleanMatchdayLabel(m.label))}
-          </option>
-        `).join('')}
-      </select>
-      <button class="btn btn-outline btn-sm" id="btn-new-matchday">+ Woensdag</button>
+    <div class="matchday-control">
+      <div class="matchday-switcher">
+        <button
+          type="button"
+          class="matchday-nav-btn"
+          id="btn-prev-matchday"
+          ${prevMd ? `data-step-matchday="${escapeHtml(prevMd.id)}"` : 'disabled'}
+          aria-label="${prevMd ? `Vorige speeldag: ${escapeHtml(cleanMatchdayLabel(prevMd.label))}` : 'Geen eerdere speeldag'}"
+        >
+          ${ICONS.chevronLeft}
+        </button>
+
+        <button
+          type="button"
+          class="matchday-trigger"
+          id="btn-open-matchday-picker"
+          aria-haspopup="dialog"
+          aria-expanded="${ui.modal?.type === 'matchdayPicker'}"
+          aria-label="Kies speeldag in maandoverzicht"
+        >
+          <span class="matchday-trigger-icon" aria-hidden="true">${ICONS.calendar}</span>
+          <span class="matchday-trigger-body">
+            <span class="matchday-trigger-title">${md ? escapeHtml(cleanMatchdayLabel(md.label)) : 'Geen speeldag'}</span>
+            <span class="matchday-trigger-meta">
+              <span class="matchday-status-dot is-${summary.kind}" aria-hidden="true"></span>
+              <span>${escapeHtml(summary.label)} · ${escapeHtml(summary.meta)}</span>
+            </span>
+          </span>
+          <span class="matchday-trigger-chevron" aria-hidden="true">${ICONS.chevronDown}</span>
+        </button>
+
+        <button
+          type="button"
+          class="matchday-nav-btn"
+          id="btn-next-matchday"
+          ${nextMd ? `data-step-matchday="${escapeHtml(nextMd.id)}"` : 'disabled'}
+          aria-label="${nextMd ? `Volgende speeldag: ${escapeHtml(cleanMatchdayLabel(nextMd.label))}` : 'Geen latere speeldag'}"
+        >
+          ${ICONS.chevronRight}
+        </button>
+      </div>
+
+      <div class="matchday-toolbar">
+        <button type="button" class="matchday-overview-link" id="btn-open-matchday-overview">
+          ${matchdayCountText}
+        </button>
+        <button type="button" class="btn btn-green btn-sm matchday-new-btn" id="btn-new-matchday">
+          ${ICONS.plus} Nieuwe speeldag
+        </button>
+      </div>
     </div>
 
     ${md ? `
@@ -581,7 +637,7 @@ export function renderFantasyTab(ui) {
         <h2 class="card-title">Ploegen (${dayPicks.length})</h2>
       </div>
       ${dayPicks.length === 0 ? `
-        <p class="muted m-0">Nog geen ploegen ingediend voor deze woensdag.</p>
+        <p class="muted m-0">Nog geen ploegen ingediend voor deze speeldag.</p>
       ` : !hasSubmittedScores ? `
         <p class="muted m-0">
           Ingediend door: <strong>${dayPicks.map((fp) => escapeHtml(playersMap.get(fp.managerId)?.shortName || '')).join(', ')}</strong>.

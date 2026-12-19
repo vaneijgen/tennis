@@ -73,3 +73,51 @@ export function getSelectedMatchday(ui) {
     ui.state.matchdays[0]
   );
 }
+
+export function getMatchdaySummary(md, matches = []) {
+  if (!md) {
+    return {
+      kind: 'open',
+      label: 'Open',
+      attendingCount: 0,
+      roundsCount: 0,
+      completedMatches: 0,
+      totalMatches: 0,
+      meta: 'Geen speeldag',
+    };
+  }
+  const dayMatches = (matches || []).filter((m) => m.matchdayId === md.id);
+  const roundsCount = new Set(dayMatches.map((m) => m.roundNumber)).size;
+  const completedMatches = dayMatches.filter((m) => m.completed).length;
+  const attendingCount = md.attendingPlayerIds?.length || 0;
+
+  let kind = 'open';
+  let label = 'Open';
+  if (md.status === 'completed' || completedMatches > 0) {
+    kind = 'completed';
+    label = 'Gespeeld';
+  } else if (dayMatches.length > 0) {
+    kind = 'scheduled';
+    label = 'Geloot';
+  }
+
+  let meta;
+  if (roundsCount > 0) {
+    const rondeTxt = roundsCount === 1 ? '1 ronde' : `${roundsCount} rondes`;
+    meta = attendingCount > 0 ? `${attendingCount}/8 · ${rondeTxt}` : rondeTxt;
+  } else if (attendingCount > 0) {
+    meta = `${attendingCount}/8 bevestigd`;
+  } else {
+    meta = 'Nog geen aanmeldingen';
+  }
+
+  return {
+    kind,
+    label,
+    attendingCount,
+    roundsCount,
+    completedMatches,
+    totalMatches: dayMatches.length,
+    meta,
+  };
+}

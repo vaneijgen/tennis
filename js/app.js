@@ -5,6 +5,7 @@ import {
   formatLocalISO,
   formatMatchdayLabel,
   getNextWednesdayISO,
+  parseISODate,
 } from './data/defaultData.js';
 import {
   buildFantasyLeaderboard,
@@ -191,6 +192,8 @@ function captureFocusDescriptor() {
     'data-reset-pin',
     'data-delete-guest',
     'data-open-player',
+    'data-cal-date',
+    'data-quick-md-date',
   ];
   for (const attr of attrs) {
     if (el.hasAttribute?.(attr)) {
@@ -577,11 +580,17 @@ async function reloadData(initial = false, silent = false) {
 // ============================================================
 // Render Router
 // ============================================================
+let lastRenderedModalType = null;
+
 function render() {
   const root = document.getElementById('app');
   if (!ui.state) return;
 
   const hasModal = Boolean(ui.modal);
+  const currentModalType = ui.modal?.type || null;
+  const shouldAnimateModal = Boolean(currentModalType && currentModalType !== lastRenderedModalType);
+  lastRenderedModalType = currentModalType;
+
   document.documentElement?.classList.toggle('has-modal', hasModal);
   document.body?.classList.toggle('has-modal', hasModal);
 
@@ -657,6 +666,10 @@ function render() {
   `;
 
   bindAppEvents();
+  if (shouldAnimateModal) {
+    document.getElementById('modal-backdrop')?.classList.add('is-entering');
+    document.querySelector('.modal')?.classList.add('is-entering');
+  }
   if (prevModalScroll && document.querySelector('.modal')) {
     document.querySelector('.modal').scrollTop = prevModalScroll;
   }
@@ -791,13 +804,142 @@ function bindAppEvents() {
     render();
   });
 
-  document.getElementById('select-matchday')?.addEventListener('change', (e) => {
-    ui.selectedMatchdayId = e.target.value;
+  function selectMatchdayById(mdId) {
+    if (!mdId) return;
+    ui.selectedMatchdayId = mdId;
     ui.draftMatchdayId = null;
     ui.swapRoundNumber = null;
     ui.swapFirstPlayerId = null;
     syncFantasyDraft();
+  }
+
+  function openMatchdayPicker() {
+    const md = getSelectedMatchday(ui);
+    const parts = parseISODate(md?.date) || parseISODate(formatLocalISO());
+    ui.lastModalTriggerSelector = captureFocusDescriptor();
+    ui.modal = {
+      type: 'matchdayPicker',
+      payload: {
+        year: parts.year,
+        month: parts.month,
+        selectedDate: null,
+      },
+    };
     render();
+  }
+
+  function openNewMatchdayModal(initialDate = null) {
+    if (!ui.modal) {
+      ui.lastModalTriggerSelector = captureFocusDescriptor();
+    }
+    const chosen = parseISODate(initialDate) ? initialDate : getNextWednesdayISO();
+    ui.modal = {
+      type: 'newMatchday',
+      payload: {
+        initialDate: chosen,
+        date: chosen,
+      },
+    };
+    render();
+  }
+
+  document.querySelectorAll('[data-step-matchday]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const targetId = btn.dataset.stepMatchday;
+      if (!targetId) return;
+      selectMatchdayById(targetId);
+      render();
+    });
+  });
+
+  document.getElementById('btn-open-matchday-picker')?.addEventListener('click', openMatchdayPicker);
+  document.getElementById('btn-open-matchday-overview')?.addEventListener('click', openMatchdayPicker);
+
+  document.getElementById('btn-cal-prev-month')?.addEventListener('click', () => {
+    if (ui.modal?.type !== 'matchdayPicker') return;
+    let { year, month } = ui.modal.payload;
+    month -= 1;
+    if (month < 0) {
+      month = 11;
+      year -= 1;
+    }
+    ui.modal.payload = { ...ui.modal.payload, year, month };
+    render();
+  });
+
+  document.getElementById('btn-cal-next-month')?.addEventListener('click', () => {
+    if (ui.modal?.type !== 'matchdayPicker') return;
+    let { year, month } = ui.modal.payload;
+    month += 1;
+    if (month > 11) {
+      month = 0;
+      year += 1;
+    }
+    ui.modal.payload = { ...ui.modal.payload, year, month };
+    render();
+  });
+
+  document.getElementById('btn-cal-today')?.addEventListener('click', () => {
+    if (ui.modal?.type !== 'matchdayPicker') return;
+    const todayParts = parseISODate(formatLocalISO());
+    ui.modal.payload = {
+      ...ui.modal.payload,
+      year: todayParts.year,
+      month: todayParts.month,
+    };
+    render();
+  });
+
+  document.querySelectorAll('[data-cal-date]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const mdId = btn.dataset.calMdId;
+      const dateISO = btn.dataset.calDate;
+      if (mdId) {
+        selectMatchdayById(mdId);
+        ui.modal = null;
+        render();
+        restoreFocusAfterModal();
+        return;
+      }
+      if (ui.modal?.type !== 'matchdayPicker' || !dateISO) return;
+      const parts = parseISODate(dateISO);
+      ui.modal.payload = {
+        ...ui.modal.payload,
+        year: parts ? parts.year : ui.modal.payload.year,
+        month: parts ? parts.month : ui.modal.payload.month,
+        selectedDate: dateISO,
+      };
+      render();
+    });
+  });
+
+  document.querySelectorAll('[data-cal-select-md]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      selectMatchdayById(btn.dataset.calSelectMd);
+      ui.modal = null;
+      render();
+      restoreFocusAfterModal();
+    });
+  });
+
+  document.querySelectorAll('[data-cal-jump]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (ui.modal?.type !== 'matchdayPicker') return;
+      const [yy, mm] = String(btn.dataset.calJump || '').split('-').map(Number);
+      if (Number.isInteger(yy) && Number.isInteger(mm)) {
+        ui.modal.payload = { ...ui.modal.payload, year: yy, month: mm };
+        render();
+      }
+    });
+  });
+
+  document.getElementById('btn-cal-start-date')?.addEventListener('click', (e) => {
+    openNewMatchdayModal(e.currentTarget.dataset.startDate);
+  });
+
+  document.getElementById('btn-cal-new-matchday')?.addEventListener('click', () => {
+    const candidate = ui.modal?.type === 'matchdayPicker' ? ui.modal.payload?.selectedDate : null;
+    openNewMatchdayModal(candidate);
   });
 
   // Persoonlijke RSVP
@@ -860,7 +1002,24 @@ function bindAppEvents() {
 
   // Nieuwe speeldag
   document.getElementById('btn-new-matchday')?.addEventListener('click', () => {
-    ui.modal = { type: 'newMatchday', payload: {} };
+    openNewMatchdayModal();
+  });
+
+  document.querySelectorAll('[data-quick-md-date]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (ui.modal?.type !== 'newMatchday') return;
+      const d = btn.dataset.quickMdDate;
+      if (!parseISODate(d)) return;
+      ui.modal.payload = { ...ui.modal.payload, date: d };
+      render();
+    });
+  });
+
+  document.getElementById('new-md-date')?.addEventListener('change', (e) => {
+    if (ui.modal?.type !== 'newMatchday') return;
+    const d = e.target.value;
+    if (!parseISODate(d)) return;
+    ui.modal.payload = { ...ui.modal.payload, date: d };
     render();
   });
 
@@ -870,11 +1029,11 @@ function bindAppEvents() {
       if (!dateVal) return;
       const duplicate = ui.state.matchdays.find((m) => m.date === dateVal);
       if (duplicate) {
-        ui.selectedMatchdayId = duplicate.id;
-        ui.draftMatchdayId = null;
+        selectMatchdayById(duplicate.id);
         ui.modal = null;
         showToast('Deze speeldag bestaat al en is nu geselecteerd.');
         render();
+        restoreFocusAfterModal();
         return;
       }
       const md = {
@@ -887,11 +1046,11 @@ function bindAppEvents() {
       };
       const saved = await store.saveMatchday(ui.state, md);
       ui.state.matchdays.sort((a, b) => b.date.localeCompare(a.date));
-      ui.selectedMatchdayId = saved.id;
-      ui.draftMatchdayId = null;
+      selectMatchdayById(saved.id);
       ui.modal = null;
       showToast(`${saved.label} aangemaakt.`);
       render();
+      restoreFocusAfterModal();
     })
   );
 
@@ -1101,7 +1260,7 @@ function bindAppEvents() {
     withAction(async () => {
       const md = getSelectedMatchday(ui);
       if (isFantasyClosed(md, new Date(), ui.state.matches)) {
-        showToast('Fantasy is gesloten (woensdag 20:00).', true);
+        showToast('Fantasy is gesloten (20:00 op de speeldag).', true);
         render();
         return;
       }
@@ -1274,7 +1433,7 @@ function bindAppEvents() {
         (a) => a.matchdayId === md.id && a.awardedBy === user.id
       );
       if (alreadyVoted) {
-        showToast('Je hebt al 1 award uitgereikt voor deze woensdag.', true);
+        showToast('Je hebt al 1 award uitgereikt voor deze speeldag.', true);
         return;
       }
       const awardKey = document.getElementById('award-key-select').value;

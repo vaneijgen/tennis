@@ -220,6 +220,61 @@ export function formatMatchdayLabel(isoDate) {
   return `${capitalized} ${formatDutchDate(isoDate)}`;
 }
 
+export function parseISODate(isoDate) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(isoDate || '').trim());
+  if (!m) return null;
+  const year = Number(m[1]);
+  const month = Number(m[2]) - 1;
+  const day = Number(m[3]);
+  const check = new Date(year, month, day);
+  if (
+    check.getFullYear() !== year ||
+    check.getMonth() !== month ||
+    check.getDate() !== day
+  ) {
+    return null;
+  }
+  return { year, month, day };
+}
+
+export function formatDutchMonthYear(year, month) {
+  const date = new Date(year, month, 1);
+  const label = date.toLocaleDateString('nl-BE', {
+    month: 'long',
+    year: 'numeric',
+  });
+  return label.charAt(0).toUpperCase() + label.slice(1);
+}
+
+export function formatDutchShortWeekday(isoDate) {
+  const parsed = parseISODate(isoDate);
+  if (!parsed) return '';
+  const date = new Date(parsed.year, parsed.month, parsed.day);
+  return date.toLocaleDateString('nl-BE', { weekday: 'short' }).replace(/\.$/, '');
+}
+
+/**
+ * Bouwt een maandag-eerste kalenderrooster (5 of 6 weken) voor een maand in lokale tijd.
+ */
+export function buildCalendarMonthCells(year, month) {
+  const firstOfMonth = new Date(year, month, 1);
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  // Maandag = 0, ..., Zondag = 6
+  const leadDays = (firstOfMonth.getDay() + 6) % 7;
+  const totalCells = Math.ceil((leadDays + daysInMonth) / 7) * 7;
+  const cells = [];
+  for (let i = 0; i < totalCells; i++) {
+    const dt = new Date(year, month, 1 - leadDays + i);
+    cells.push({
+      iso: formatLocalISO(dt),
+      day: dt.getDate(),
+      inMonth: dt.getMonth() === month && dt.getFullYear() === year,
+      dayOfWeek: dt.getDay(),
+    });
+  }
+  return cells;
+}
+
 // Schone start vanaf de eerstvolgende woensdag (alle tellers op nul, geen geschiedenis)
 export function createSeedState() {
   const nextWed = getNextWednesdayISO();

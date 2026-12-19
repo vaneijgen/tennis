@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   cssAttrEscape,
   escapeHtml,
+  getMatchdaySummary,
   initials,
   safeHexColor,
   safeTennisStatsId,
@@ -147,7 +148,13 @@ test('Alle views escapen vijandige speler-/datum-/award-invoer (XSS & attribute 
 
   assertNoUnescapedInjection(renderLoginScreen(ui), 'Login grid');
   assertNoUnescapedInjection(renderLoginScreen({ ...ui, pinPlayerId: ui.currentUserId }), 'PIN screen');
-  assertNoUnescapedInjection(renderWoensdagTab(ui), 'Woensdag tab');
+  const woensdagHtml = renderWoensdagTab(ui);
+  assertNoUnescapedInjection(woensdagHtml, 'Woensdag tab');
+  assert.match(woensdagHtml, /id="btn-open-matchday-picker"/);
+  assert.match(woensdagHtml, /aria-haspopup="dialog"/);
+  assert.match(woensdagHtml, /id="btn-new-matchday"/);
+  assert.match(woensdagHtml, /Nieuwe speeldag/);
+  assert.equal(woensdagHtml.includes('+ Woensdag'), false);
   assertNoUnescapedInjection(renderFantasyTab(ui), 'Fantasy tab');
   assertNoUnescapedInjection(renderStandTab(ui), 'Stand tab');
   assertNoUnescapedInjection(renderStatsTab(ui), 'Stats tab');
@@ -161,7 +168,8 @@ test('Alle 6 modals renderen schoon en escapen vijandige payloads', () => {
     { type: 'score', payload: { matchId: ui.state.matches[0].id, sets: [{ a: 6, b: 4 }, { a: 2, b: 3 }], activeSetIdx: 1 } },
     { type: 'award', payload: {} },
     { type: 'addGuest', payload: {} },
-    { type: 'newMatchday', payload: {} },
+    { type: 'matchdayPicker', payload: { year: 2026, month: 11, selectedDate: '2026-12-20' } },
+    { type: 'newMatchday', payload: { initialDate: '2026-12-20', date: '2026-12-20' } },
     { type: 'settings', payload: {} },
     { type: 'playerProfile', payload: { playerId: 'safe-1', history: [ui.currentUserId] } },
     { type: 'confirm', payload: { title: '<script>t</script>', message: '<img src=x onerror=1>', confirmLabel: '<b>OK</b>', confirmTone: 'btn-clay" onclick="evil()' } },
@@ -197,4 +205,29 @@ test('Alle 6 modals renderen schoon en escapen vijandige payloads', () => {
   const hostileProfileHtml = renderModal({ ...ui, modal: { type: 'playerProfile', payload: { playerId: ui.currentUserId, history: [] } } });
   assertNoUnescapedInjection(hostileProfileHtml, 'Player profile hostile');
   assert.equal(hostileProfileHtml.includes('tennisstats.be/speler/123'), false);
+
+  // Month overview picker: non-Wednesday matchday, candidate date CTA & empty month jump chip
+  const pickerHtml = renderModal({
+    ...ui,
+    modal: { type: 'matchdayPicker', payload: { year: 2026, month: 11, selectedDate: '2026-12-19' } },
+  });
+  assert.match(pickerHtml, /December 2026/i);
+  assert.match(pickerHtml, /data-cal-date="2026-12-19"/);
+  assert.match(pickerHtml, /id="btn-cal-start-date"/);
+  assert.match(pickerHtml, /Zaterdag 19 dec/i);
+  assert.match(pickerHtml, /data-cal-select-md=/);
+  assertNoUnescapedInjection(pickerHtml, 'Matchday picker');
+
+  const emptyPickerHtml = renderModal({
+    ...ui,
+    modal: { type: 'matchdayPicker', payload: { year: 2026, month: 10, selectedDate: null } },
+  });
+  assert.match(emptyPickerHtml, /Geen speeldagen in november 2026/i);
+  assert.match(emptyPickerHtml, /data-cal-jump="2026-11"/);
+
+  // Matchday summary helper
+  const summary = getMatchdaySummary(ui.state.matchdays[0], ui.state.matches);
+  assert.equal(summary.kind, 'completed');
+  assert.equal(summary.roundsCount, 1);
+  assert.match(summary.meta, /1 ronde/);
 });

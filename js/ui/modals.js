@@ -3,7 +3,14 @@ import { CONFIG } from '../config.js';
 import {
   DEFAULT_PLAYERS,
   FUNNY_AWARDS,
+  buildCalendarMonthCells,
+  cleanMatchdayLabel,
+  formatDutchDate,
+  formatDutchMonthYear,
+  formatLocalISO,
+  formatMatchdayLabel,
   getNextWednesdayISO,
+  parseISODate,
 } from '../data/defaultData.js';
 import {
   evaluateMatchScore,
@@ -11,9 +18,11 @@ import {
   isCompletedSet,
 } from '../matchScore.js';
 import { computePlayerStats, getHeadToHeadSummary } from '../stats.js';
+import { ICONS } from './icons.js';
 import {
   escapeHtml,
   getCurrentUser,
+  getMatchdaySummary,
   getPlayersMap,
   getSelectedMatchday,
   initials,
@@ -133,7 +142,7 @@ export function renderModal(ui) {
       <div class="modal-backdrop" id="modal-backdrop">
         <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title-award">
           <h2 class="card-title mb-4" id="modal-title-award">Award uitreiken</h2>
-          <p class="muted text-xs mb-12">Je mag 1 award per woensdag kiezen — kies dus wijs!</p>
+          <p class="muted text-xs mb-12">Je mag 1 award per speeldag kiezen — kies dus wijs!</p>
           <div class="form-field">
             <label for="award-key-select">Award</label>
             <select id="award-key-select">
@@ -184,22 +193,219 @@ export function renderModal(ui) {
     `;
   }
 
+  if (type === 'matchdayPicker') {
+    const selectedMd = getSelectedMatchday(ui);
+    const todayISO = formatLocalISO();
+    const todayParts = parseISODate(todayISO);
+    const fallbackParts = parseISODate(selectedMd?.date) || todayParts;
+    const viewYear = Number.isInteger(payload?.year) ? payload.year : fallbackParts.year;
+    const viewMonth = Number.isInteger(payload?.month) ? payload.month : fallbackParts.month;
+    const monthPrefix = `${viewYear}-${String(viewMonth + 1).padStart(2, '0')}`;
+    const monthTitle = formatDutchMonthYear(viewYear, viewMonth);
+    const isCurrentMonth = viewYear === todayParts.year && viewMonth === todayParts.month;
+
+    const mdByDate = new Map();
+    for (const m of ui.state.matchdays || []) {
+      if (m?.date && !mdByDate.has(m.date)) {
+        mdByDate.set(m.date, m);
+      }
+    }
+
+    const cells = buildCalendarMonthCells(viewYear, viewMonth);
+    const candidateDate = payload?.selectedDate && !mdByDate.has(payload.selectedDate)
+      ? payload.selectedDate
+      : null;
+
+    const monthMatchdays = (ui.state.matchdays || [])
+      .filter((m) => m?.date && m.date.startsWith(monthPrefix))
+      .sort((a, b) => a.date.localeCompare(b.date));
+
+    // Vind dichtstbijzijnde andere maanden met speeldagen voor snelle navigatie
+    const otherMonthKeys = [
+      ...new Set(
+        (ui.state.matchdays || [])
+          .map((m) => m?.date?.slice(0, 7))
+          .filter((ym) => ym && ym !== monthPrefix)
+      ),
+    ].sort((a, b) => b.localeCompare(a));
+
+    const weekdays = ['Ma', 'Di', 'Wo', 'Do', 'Vr', 'Za', 'Zo'];
+
+    return `
+      <div class="modal-backdrop" id="modal-backdrop">
+        <div class="modal modal-calendar" role="dialog" aria-modal="true" aria-labelledby="modal-title-cal">
+          <div class="card-header modal-header-sticky">
+            <div>
+              <div class="section-label">Maandoverzicht</div>
+              <h2 class="card-title mt-2" id="modal-title-cal">Kies speeldag</h2>
+            </div>
+            <button type="button" class="btn btn-outline btn-sm" id="btn-close-modal">Sluiten</button>
+          </div>
+
+          <div class="cal-header">
+            <button type="button" class="cal-nav-btn" id="btn-cal-prev-month" aria-label="Vorige maand">
+              ${ICONS.chevronLeft}
+            </button>
+            <div class="cal-month-title-wrap">
+              <div class="cal-month-title">${escapeHtml(monthTitle)}</div>
+              ${!isCurrentMonth ? `<button type="button" class="cal-today-btn" id="btn-cal-today">Vandaag</button>` : ''}
+            </div>
+            <button type="button" class="cal-nav-btn" id="btn-cal-next-month" aria-label="Volgende maand">
+              ${ICONS.chevronRight}
+            </button>
+          </div>
+
+          <div class="cal-weekdays" aria-hidden="true">
+            ${weekdays.map((wd, idx) => `<span class="cal-weekday ${idx === 2 ? 'is-usual' : ''}">${wd}</span>`).join('')}
+          </div>
+
+          <div class="cal-grid" role="grid" aria-label="Kalender ${escapeHtml(monthTitle)}">
+            ${cells.map((cell) => {
+              const md = mdByDate.get(cell.iso);
+              const summary = md ? getMatchdaySummary(md, ui.state.matches) : null;
+              const isSelected = Boolean(md && md.id === selectedMd?.id);
+              const isToday = cell.iso === todayISO;
+              const isCandidate = Boolean(candidateDate && cell.iso === candidateDate);
+              const classes = [
+                'cal-day',
+                !cell.inMonth ? 'is-outside' : '',
+                isToday ? 'is-today' : '',
+                md ? `is-has-md is-${summary.kind}` : '',
+                isSelected ? 'is-selected' : '',
+                isCandidate ? 'is-candidate' : '',
+              ].filter(Boolean).join(' ');
+              const ariaDetail = md
+                ? `${formatMatchdayLabel(cell.iso)}, ${summary.label.toLowerCase()}, ${summary.meta}`
+                : `${formatMatchdayLabel(cell.iso)}, geen speeldag`;
+              return `
+                <button
+                  type="button"
+                  class="${classes}"
+                  data-cal-date="${escapeHtml(cell.iso)}"
+                  ${md ? `data-cal-md-id="${escapeHtml(md.id)}"` : ''}
+                  aria-label="${escapeHtml(ariaDetail)}"
+                  aria-pressed="${isSelected || isCandidate}"
+                >
+                  <span class="cal-day-num">${cell.day}</span>
+                  ${md ? `<span class="cal-day-dot is-${summary.kind}" aria-hidden="true"></span>` : ''}
+                </button>
+              `;
+            }).join('')}
+          </div>
+
+          <div class="cal-legend" aria-hidden="true">
+            <span class="cal-legend-item"><span class="cal-legend-dot is-completed"></span>Gespeeld</span>
+            <span class="cal-legend-item"><span class="cal-legend-dot is-scheduled"></span>Geloot</span>
+            <span class="cal-legend-item"><span class="cal-legend-dot is-open"></span>Open</span>
+            <span class="cal-legend-item"><span class="cal-legend-dot is-selected"></span>Actief</span>
+          </div>
+
+          ${candidateDate ? `
+            <div class="cal-candidate-bar">
+              <div>
+                <div class="cal-candidate-date">${escapeHtml(formatMatchdayLabel(candidateDate))}</div>
+                <div class="muted text-xs">Nog geen speeldag op deze datum.</div>
+              </div>
+              <button type="button" class="btn btn-green btn-sm" id="btn-cal-start-date" data-start-date="${escapeHtml(candidateDate)}">
+                ${ICONS.plus} Starten
+              </button>
+            </div>
+          ` : ''}
+
+          <div class="cal-month-list">
+            <div class="section-label mb-8">
+              Speeldagen in ${escapeHtml(monthTitle.toLowerCase())}
+            </div>
+            ${monthMatchdays.length === 0 ? `
+              <div class="cal-empty">
+                <p class="muted m-0">Geen speeldagen in ${escapeHtml(monthTitle.toLowerCase())}. Tik op een datum hierboven om er één te starten.</p>
+                ${otherMonthKeys.length > 0 ? `
+                  <div class="cal-jump-row">
+                    ${otherMonthKeys.slice(0, 3).map((ym) => {
+                      const [yy, mm] = ym.split('-').map(Number);
+                      return `<button type="button" class="cal-jump-chip" data-cal-jump="${yy}-${mm - 1}">${escapeHtml(formatDutchMonthYear(yy, mm - 1))}</button>`;
+                    }).join('')}
+                  </div>
+                ` : ''}
+              </div>
+            ` : `
+              <div class="cal-md-items">
+                ${monthMatchdays.map((m) => {
+                  const s = getMatchdaySummary(m, ui.state.matches);
+                  const active = m.id === selectedMd?.id;
+                  const tagCls = s.kind === 'completed' ? 'tag-green' : s.kind === 'scheduled' ? 'tag-gold' : 'tag-neutral';
+                  return `
+                    <button type="button" class="cal-md-row ${active ? 'is-active' : ''}" data-cal-select-md="${escapeHtml(m.id)}">
+                      <span class="matchday-status-dot is-${s.kind}" aria-hidden="true"></span>
+                      <span class="cal-md-row-body">
+                        <strong>${escapeHtml(cleanMatchdayLabel(m.label))}</strong>
+                        <span class="muted text-xs">${escapeHtml(s.meta)}</span>
+                      </span>
+                      <span class="tag ${active ? 'tag-green' : tagCls} tag-mini">${active ? 'Gekozen' : s.label}</span>
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+            `}
+          </div>
+
+          <div class="modal-actions mt-12">
+            <button type="button" class="btn btn-green btn-block" id="btn-cal-new-matchday">
+              ${ICONS.plus} ${candidateDate ? `Nieuwe speeldag op ${escapeHtml(formatDutchDate(candidateDate))}` : 'Nieuwe speeldag starten'}
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
   if (type === 'newMatchday') {
-    const defaultDate = getNextWednesdayISO();
+    const todayISO = formatLocalISO();
+    const nextWedISO = getNextWednesdayISO();
+    const defaultDate = parseISODate(payload?.initialDate) ? payload.initialDate : nextWedISO;
+    const selectedDate = parseISODate(payload?.date) ? payload.date : defaultDate;
+    const existing = (ui.state.matchdays || []).find((m) => m.date === selectedDate);
+    const previewLabel = formatMatchdayLabel(selectedDate);
+
+    const quickChoices = [
+      { label: 'Vandaag', date: todayISO },
+      { label: 'Volgende woensdag', date: nextWedISO },
+    ].filter((c, i, arr) => arr.findIndex((x) => x.date === c.date) === i);
+
     return `
       <div class="modal-backdrop" id="modal-backdrop">
         <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title-md">
-          <h2 class="card-title mb-12" id="modal-title-md">Nieuwe speeldag</h2>
-          <div class="form-field">
-            <label for="new-md-date">Datum</label>
-            <input type="date" id="new-md-date" value="${escapeHtml(defaultDate)}" />
+          <div class="section-label">Planning</div>
+          <h2 class="card-title mt-2 mb-12" id="modal-title-md">Nieuwe speeldag</h2>
+
+          <div class="quick-date-row" role="group" aria-label="Snelle datumkeuze">
+            ${quickChoices.map((c) => `
+              <button type="button" class="quick-date-chip ${selectedDate === c.date ? 'active' : ''}" data-quick-md-date="${escapeHtml(c.date)}">
+                ${escapeHtml(c.label)}
+              </button>
+            `).join('')}
           </div>
+
+          <div class="form-field">
+            <label for="new-md-date">Datum (elke dag mogelijk)</label>
+            <input type="date" id="new-md-date" value="${escapeHtml(selectedDate)}" />
+          </div>
+
+          <div class="new-md-preview ${existing ? 'is-existing' : ''}" id="new-md-preview">
+            <strong>${escapeHtml(previewLabel)}</strong>
+            <span class="muted text-xs">
+              ${existing ? 'Deze speeldag bestaat al — bevestigen opent hem.' : 'Spelers kunnen zich meteen aanmelden.'}
+            </span>
+          </div>
+
           <p class="muted text-xs mb-14">
-            Spelers kunnen zich daarna op Aanwezig of Afwezig zetten. De Fantasy sluit automatisch om 20:00.
+            De Fantasy sluit automatisch om 20:00 op de gekozen speeldag (of zodra de eerste uitslag is ingevuld).
           </p>
           <div class="modal-actions">
-            <button class="btn btn-outline flex-1" id="btn-close-modal">Annuleer</button>
-            <button class="btn btn-green flex-2" id="btn-confirm-new-md">Aanmaken</button>
+            <button type="button" class="btn btn-outline flex-1" id="btn-close-modal">Annuleer</button>
+            <button type="button" class="btn btn-green flex-2" id="btn-confirm-new-md">
+              ${existing ? 'Speeldag openen' : 'Speeldag starten'}
+            </button>
           </div>
         </div>
       </div>

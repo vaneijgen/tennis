@@ -554,6 +554,188 @@ svg.icon {
 /* ============================================================
    WOENSDAG / RSVP & COURTS
    ============================================================ */
+.matchday-control {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.matchday-switcher {
+  display: flex;
+  align-items: stretch;
+  background: var(--rg-surface);
+  border: 1px solid var(--rg-line);
+  border-radius: var(--radius);
+  overflow: hidden;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.matchday-switcher:hover {
+  border-color: rgba(15, 76, 58, 0.32);
+}
+
+.matchday-nav-btn {
+  width: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--rg-muted);
+  flex-shrink: 0;
+  transition: background 0.14s ease, color 0.14s ease, transform 0.1s ease;
+}
+
+.matchday-nav-btn:first-child {
+  border-right: 1px solid var(--rg-line);
+}
+
+.matchday-nav-btn:last-child {
+  border-left: 1px solid var(--rg-line);
+}
+
+.matchday-nav-btn:hover:not(:disabled) {
+  background: var(--rg-green-soft);
+  color: var(--rg-green);
+}
+
+.matchday-nav-btn:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+.matchday-nav-btn:disabled {
+  opacity: 0.28;
+  cursor: default;
+}
+
+.matchday-trigger {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  text-align: left;
+  transition: background 0.14s ease;
+}
+
+.matchday-trigger:hover {
+  background: rgba(15, 76, 58, 0.03);
+}
+
+.matchday-trigger:active {
+  background: var(--rg-green-soft);
+}
+
+.matchday-trigger-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: var(--rg-green-soft);
+  color: var(--rg-green);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.matchday-trigger-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.matchday-trigger-title {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--rg-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.matchday-trigger-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--rg-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.matchday-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--rg-clay);
+}
+
+.matchday-status-dot.is-completed {
+  background: var(--rg-green);
+}
+
+.matchday-status-dot.is-scheduled {
+  background: var(--rg-gold);
+}
+
+.matchday-status-dot.is-open {
+  background: var(--rg-clay);
+}
+
+.matchday-trigger-chevron {
+  color: var(--rg-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: transform 0.16s ease;
+}
+
+.matchday-trigger[aria-expanded="true"] .matchday-trigger-chevron {
+  transform: rotate(180deg);
+}
+
+.matchday-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 2px;
+}
+
+.matchday-overview-link {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--rg-muted);
+  padding: 6px 8px;
+  border-radius: 7px;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.matchday-overview-link:hover {
+  background: var(--rg-surface);
+  color: var(--rg-green);
+}
+
+.matchday-new-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  padding: 8px 13px;
+}
+
+.matchday-new-btn svg.icon {
+  width: 15px;
+  height: 15px;
+  stroke-width: 2.3;
+}
+
 .matchday-bar {
   display: flex;
   align-items: center;
@@ -1840,7 +2022,424 @@ details.breakdown-details summary::-webkit-details-marker {
   }
 }
 
+@keyframes modalFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes modalSheetUp {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.modal-backdrop.is-entering {
+  animation: modalFadeIn 0.16s ease-out;
+}
+
+.modal.is-entering {
+  animation: modalSheetUp 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* ============================================================
+   Month Overview Matchday Picker & New Matchday Modal
+   ============================================================ */
+.modal-calendar {
+  padding-bottom: 18px;
+}
+
+.cal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.cal-nav-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  border: 1px solid var(--rg-line);
+  background: var(--rg-bg);
+  color: var(--rg-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.14s ease, border-color 0.14s ease, transform 0.1s ease;
+}
+
+.cal-nav-btn:hover {
+  background: var(--rg-green-soft);
+  border-color: rgba(15, 76, 58, 0.3);
+  color: var(--rg-green);
+}
+
+.cal-nav-btn:active {
+  transform: scale(0.94);
+}
+
+.cal-month-title-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cal-month-title {
+  font-size: 15.5px;
+  font-weight: 800;
+  color: var(--rg-ink);
+  letter-spacing: -0.01em;
+}
+
+.cal-today-btn {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--rg-green-soft);
+  color: var(--rg-green);
+  border: 1px solid rgba(15, 76, 58, 0.2);
+}
+
+.cal-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+  margin-bottom: 4px;
+}
+
+.cal-weekday {
+  text-align: center;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--rg-muted);
+  padding: 4px 0;
+}
+
+.cal-weekday.is-usual {
+  color: var(--rg-green);
+}
+
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+}
+
+.cal-day {
+  position: relative;
+  height: 42px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--rg-ink);
+  transition: background 0.14s ease, border-color 0.14s ease, transform 0.1s ease, color 0.14s ease;
+}
+
+.cal-day:hover {
+  background: var(--rg-bg);
+  border-color: var(--rg-line);
+}
+
+.cal-day:active {
+  transform: scale(0.94);
+}
+
+.cal-day.is-outside {
+  color: var(--rg-muted);
+  opacity: 0.42;
+}
+
+.cal-day.is-today:not(.is-selected) {
+  border-style: dashed;
+  border-color: var(--rg-gold);
+}
+
+.cal-day.is-has-md.is-completed:not(.is-selected) {
+  background: var(--rg-green-soft);
+  border-color: rgba(15, 76, 58, 0.22);
+  color: var(--rg-green-dark);
+  font-weight: 700;
+}
+
+.cal-day.is-has-md.is-scheduled:not(.is-selected) {
+  background: var(--rg-gold-soft);
+  border-color: rgba(217, 155, 22, 0.35);
+  color: var(--rg-ink);
+  font-weight: 700;
+}
+
+.cal-day.is-has-md.is-open:not(.is-selected) {
+  background: var(--rg-clay-soft);
+  border-color: rgba(194, 84, 45, 0.28);
+  color: var(--rg-clay-dark);
+  font-weight: 700;
+}
+
+.cal-day.is-selected {
+  background: var(--rg-green);
+  border-color: var(--rg-green);
+  color: #fff;
+  font-weight: 800;
+  opacity: 1;
+}
+
+.cal-day.is-candidate:not(.is-selected) {
+  background: var(--rg-gold-soft);
+  border-color: var(--rg-gold);
+  border-style: solid;
+  color: var(--rg-ink);
+  font-weight: 700;
+  opacity: 1;
+}
+
+.cal-day-num {
+  line-height: 1;
+}
+
+.cal-day-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--rg-clay);
+}
+
+.cal-day-dot.is-completed {
+  background: var(--rg-green);
+}
+
+.cal-day-dot.is-scheduled {
+  background: var(--rg-gold);
+}
+
+.cal-day.is-selected .cal-day-dot {
+  background: #fff;
+}
+
+.cal-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--rg-line);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--rg-muted);
+}
+
+.cal-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.cal-legend-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.cal-legend-dot.is-completed { background: rgba(15, 76, 58, 0.45); border: 1.5px solid var(--rg-green); }
+.cal-legend-dot.is-scheduled { background: var(--rg-gold-soft); border: 1.5px solid var(--rg-gold); }
+.cal-legend-dot.is-open { background: var(--rg-clay-soft); border: 1.5px solid var(--rg-clay); }
+.cal-legend-dot.is-selected { background: var(--rg-green); }
+
+.cal-candidate-bar {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--rg-gold-soft);
+  border: 1px solid rgba(217, 155, 22, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.cal-candidate-date {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--rg-ink);
+}
+
+.cal-month-list {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--rg-line);
+}
+
+.cal-empty {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--rg-bg);
+  border: 1px dashed var(--rg-line);
+}
+
+.cal-jump-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.cal-jump-chip {
+  font-size: 12px;
+  font-weight: 700;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--rg-surface);
+  border: 1px solid var(--rg-line);
+  color: var(--rg-green);
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.cal-jump-chip:hover {
+  background: var(--rg-green-soft);
+  border-color: var(--rg-green);
+}
+
+.cal-md-items {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 190px;
+  overflow-y: auto;
+}
+
+.cal-md-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--rg-line);
+  background: var(--rg-bg);
+  text-align: left;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.cal-md-row:hover {
+  border-color: rgba(15, 76, 58, 0.35);
+  background: var(--rg-green-soft);
+}
+
+.cal-md-row.is-active {
+  background: var(--rg-green-soft);
+  border-color: var(--rg-green);
+}
+
+.cal-md-row-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-size: 13.5px;
+}
+
+.cal-md-row-body strong {
+  color: var(--rg-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.quick-date-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.quick-date-chip {
+  font-size: 12px;
+  font-weight: 700;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--rg-line);
+  background: var(--rg-bg);
+  color: var(--rg-muted);
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.quick-date-chip:hover {
+  border-color: rgba(15, 76, 58, 0.35);
+  color: var(--rg-ink);
+}
+
+.quick-date-chip.active {
+  background: var(--rg-green);
+  border-color: var(--rg-green);
+  color: #fff;
+}
+
+.new-md-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--rg-green-soft);
+  border: 1px solid rgba(15, 76, 58, 0.18);
+  margin: -4px 0 12px;
+}
+
+.new-md-preview strong {
+  font-size: 14px;
+  color: var(--rg-green-dark);
+}
+
+.new-md-preview.is-existing {
+  background: var(--rg-gold-soft);
+  border-color: rgba(217, 155, 22, 0.35);
+}
+
+.new-md-preview.is-existing strong {
+  color: var(--rg-ink);
+}
+
 @media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .matchday-trigger-icon,
+  :root:not([data-theme="light"]) .cal-today-btn,
+  :root:not([data-theme="light"]) .cal-jump-chip,
+  :root:not([data-theme="light"]) .matchday-nav-btn:hover:not(:disabled),
+  :root:not([data-theme="light"]) .matchday-overview-link:hover,
+  :root:not([data-theme="light"]) .cal-weekday.is-usual {
+    color: #7ED4B7;
+  }
+  :root:not([data-theme="light"]) .cal-day.is-has-md.is-completed:not(.is-selected),
+  :root:not([data-theme="light"]) .new-md-preview strong {
+    color: #A6E8CF;
+  }
+  :root:not([data-theme="light"]) .cal-day.is-has-md.is-open:not(.is-selected) {
+    color: #F4B199;
+  }
+  :root:not([data-theme="light"]) .cal-nav-btn:hover {
+    color: #7ED4B7;
+  }
+  :root:not([data-theme="light"]) .matchday-trigger:hover {
+    background: rgba(126, 212, 183, 0.06);
+  }
   :root:not([data-theme="light"]) .link-row-btn:hover,
   :root:not([data-theme="light"]) .profile-h2h-box {
     background: rgba(126, 212, 183, 0.1);
@@ -1848,6 +2447,27 @@ details.breakdown-details summary::-webkit-details-marker {
   }
 }
 
+:root[data-theme="dark"] .matchday-trigger-icon,
+:root[data-theme="dark"] .cal-today-btn,
+:root[data-theme="dark"] .cal-jump-chip,
+:root[data-theme="dark"] .matchday-nav-btn:hover:not(:disabled),
+:root[data-theme="dark"] .matchday-overview-link:hover,
+:root[data-theme="dark"] .cal-weekday.is-usual {
+  color: #7ED4B7;
+}
+:root[data-theme="dark"] .cal-day.is-has-md.is-completed:not(.is-selected),
+:root[data-theme="dark"] .new-md-preview strong {
+  color: #A6E8CF;
+}
+:root[data-theme="dark"] .cal-day.is-has-md.is-open:not(.is-selected) {
+  color: #F4B199;
+}
+:root[data-theme="dark"] .cal-nav-btn:hover {
+  color: #7ED4B7;
+}
+:root[data-theme="dark"] .matchday-trigger:hover {
+  background: rgba(126, 212, 183, 0.06);
+}
 :root[data-theme="dark"] .link-row-btn:hover,
 :root[data-theme="dark"] .profile-h2h-box {
   background: rgba(126, 212, 183, 0.1);
