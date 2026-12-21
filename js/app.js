@@ -817,7 +817,7 @@ function render({ scrollTop = false, scrollBehavior = 'smooth' } = {}) {
     lastModalHtml = null;
     lastShellNavTab = null;
     root.innerHTML = `
-      <div class="app-shell">
+      <div class="app-shell${ui.activeTab === 'woensdag' ? ' is-home-tab' : ''}">
         <a href="#main-content" class="skip-link">Spring naar inhoud</a>
         <header class="top-header">
           <div class="top-header-row">
@@ -842,15 +842,16 @@ function render({ scrollTop = false, scrollBehavior = 'smooth' } = {}) {
 
         <main class="main-content" id="main-content"></main>
 
-        <button type="button" class="fab-enkel" id="btn-quick-casual-match" aria-label="Losse enkel toevoegen" title="Losse enkel toevoegen">
-          <svg class="fab-ball-seams" viewBox="0 0 56 56" aria-hidden="true">
-            <path d="M9 11 C21 21, 21 35, 9 45" />
-            <path d="M47 11 C35 21, 35 35, 47 45" />
+        <button type="button" class="fab-enkel" id="btn-quick-casual-match" aria-label="Losse enkel toevoegen" title="Losse enkel toevoegen"${ui.activeTab === 'woensdag' ? '' : ' hidden'}>
+          <svg class="fab-ball-art" viewBox="0 0 60 60" aria-hidden="true">
+            <path class="seam-outline" d="M2 16 C17 21, 17 39, 2 44" />
+            <path class="seam-outline" d="M58 16 C43 21, 43 39, 58 44" />
+            <path class="seam-fill" d="M2 16 C17 21, 17 39, 2 44" />
+            <path class="seam-fill" d="M58 16 C43 21, 43 39, 58 44" />
+            <path class="ball-shine" d="M18 11 A18 18 0 0 1 28 7" />
           </svg>
-          <span class="fab-enkel-content">
-            ${ICONS.plus}
-            <span class="fab-enkel-label">Enkel</span>
-          </span>
+          <span class="fab-enkel-plus" aria-hidden="true">${ICONS.plus}</span>
+          <span class="fab-enkel-label">Enkel</span>
         </button>
 
         <nav class="bottom-nav" aria-label="Hoofdnavigatie">
@@ -890,8 +891,14 @@ function render({ scrollTop = false, scrollBehavior = 'smooth' } = {}) {
     mainEl.innerHTML = nextMainHtml;
     lastMainHtml = nextMainHtml;
   }
+  const isHomeTab = ui.activeTab === 'woensdag';
   const shellEl = root.querySelector('.app-shell');
-  shellEl?.classList.toggle('is-home-tab', ui.activeTab === 'woensdag');
+  shellEl?.classList.toggle('is-home-tab', isHomeTab);
+  const fabEl = document.getElementById('btn-quick-casual-match');
+  if (fabEl) {
+    fabEl.hidden = !isHomeTab;
+    fabEl.setAttribute('aria-hidden', isHomeTab ? 'false' : 'true');
+  }
   if (modalChanged && modalRoot) {
     modalRoot.innerHTML = nextModalHtml;
     lastModalHtml = nextModalHtml;
