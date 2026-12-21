@@ -1480,6 +1480,12 @@ table.rg-table tr:last-child td {
   position: relative;
 }
 
+.nav-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .nav-btn svg.icon {
   width: 20px;
   height: 20px;

@@ -592,11 +592,83 @@ async function reloadData(initial = false, silent = false) {
 }
 
 // ============================================================
-// Render Router
+// Render Router (persistent header/nav shell prevents logo flicker)
 // ============================================================
+const NAV_ITEMS = [
+  { key: 'woensdag', label: 'Speeldag', icon: 'calendar' },
+  { key: 'fantasy', label: 'Fantasy', icon: 'trophy' },
+  { key: 'stand', label: 'Stand', icon: 'chart' },
+  { key: 'stats', label: 'Stats', icon: 'star' },
+];
+
 let lastRenderedModalType = null;
 let lastRenderedTab = null;
 let lastRenderedPresenceExpanded = null;
+let lastMainHtml = null;
+let lastModalHtml = null;
+let lastShellNavTab = null;
+let lastShellMode = null;
+
+function bindShellEvents() {
+  document.querySelectorAll('[data-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const nextTab = btn.dataset.tab;
+      if (nextTab === ui.activeTab) {
+        if (typeof window !== 'undefined') {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+        return;
+      }
+      ui.activeTab = nextTab;
+      ui.swapRoundNumber = null;
+      ui.swapFirstPlayerId = null;
+      render({ scrollTop: true, scrollBehavior: 'instant' });
+    });
+  });
+
+  document.getElementById('btn-go-home')?.addEventListener('click', () => {
+    ui.activeTab = 'woensdag';
+    ui.modal = null;
+    ui.swapRoundNumber = null;
+    ui.swapFirstPlayerId = null;
+    render({ scrollTop: true });
+  });
+
+  document.getElementById('btn-sync')?.addEventListener('click', () => reloadData(false));
+
+  document.getElementById('btn-open-settings')?.addEventListener('click', () => {
+    ui.modal = { type: 'settings', payload: {} };
+    render();
+  });
+}
+
+function updateShellChrome(user) {
+  const syncBtn = document.getElementById('btn-sync');
+  if (syncBtn) {
+    syncBtn.classList.toggle('is-syncing', Boolean(ui.syncing));
+    syncBtn.disabled = Boolean(ui.syncing);
+  }
+  const userNameEl = document.getElementById('header-user-name');
+  if (userNameEl && user && userNameEl.textContent !== user.shortName) {
+    userNameEl.textContent = user.shortName;
+  }
+  if (lastShellNavTab !== ui.activeTab) {
+    document.querySelectorAll('[data-tab]').forEach((btn) => {
+      const key = btn.dataset.tab;
+      const item = NAV_ITEMS.find((n) => n.key === key);
+      if (!item) return;
+      const isActive = key === ui.activeTab;
+      btn.classList.toggle('active', isActive);
+      if (isActive) btn.setAttribute('aria-current', 'page');
+      else btn.removeAttribute('aria-current');
+      const iconWrap = btn.querySelector('.nav-icon');
+      if (iconWrap) {
+        iconWrap.innerHTML = isActive ? ICONS_FILLED[item.icon] : ICONS[item.icon];
+      }
+    });
+    lastShellNavTab = ui.activeTab;
+  }
+}
 
 function render({ scrollTop = false, scrollBehavior = 'smooth' } = {}) {
   const root = document.getElementById('app');
@@ -629,6 +701,10 @@ function render({ scrollTop = false, scrollBehavior = 'smooth' } = {}) {
   const prevModalScroll = document.querySelector('.modal')?.scrollTop || 0;
 
   if (!ui.currentUserId) {
+    lastMainHtml = null;
+    lastModalHtml = null;
+    lastShellNavTab = null;
+    lastShellMode = null;
     root.innerHTML = renderLoginScreen(ui);
     bindLoginEvents();
     if (focusSelector) document.querySelector(focusSelector)?.focus({ preventScroll: true });
@@ -638,65 +714,89 @@ function render({ scrollTop = false, scrollBehavior = 'smooth' } = {}) {
   syncFantasyDraft();
   const user = getCurrentUser(ui);
 
-  root.innerHTML = `
-    <div class="app-shell">
-      <a href="#main-content" class="skip-link">Spring naar inhoud</a>
-      <header class="top-header">
-        <div class="top-header-row">
-          <button type="button" class="brand" id="btn-go-home" aria-label="Ga naar startscherm">
-            <img src="./assets/logo-beekers.png" alt="De Beekers" class="brand-logo" />
-            <div class="brand-text">
-              <h1>DE BEEKERS</h1>
-              <div class="brand-sub">${escapeHtml(CONFIG.APP_SUBTITLE)}</div>
-            </div>
-          </button>
-          <div class="header-actions">
-            ${ui.state.mode === 'supabase' ? `
-              <button type="button" class="icon-btn icon-btn-plain ${ui.syncing ? 'is-syncing' : ''}" id="btn-sync" aria-label="Vernieuwen" title="Vernieuwen" ${ui.syncing ? 'disabled' : ''}>${ICONS.refresh}</button>
-            ` : ''}
-            <button type="button" class="user-pill" id="btn-open-settings" aria-label="Profiel en instellingen">
-              <span>${escapeHtml(user.shortName)}</span>
-              ${ICONS.settings}
+  // Mount persistent shell (header, logo, nav) once so switching tabs never flickers the logo
+  const needsShellMount = !root.querySelector('.app-shell') || lastShellMode !== ui.state.mode;
+  if (needsShellMount) {
+    lastShellMode = ui.state.mode;
+    lastMainHtml = null;
+    lastModalHtml = null;
+    lastShellNavTab = null;
+    root.innerHTML = `
+      <div class="app-shell">
+        <a href="#main-content" class="skip-link">Spring naar inhoud</a>
+        <header class="top-header">
+          <div class="top-header-row">
+            <button type="button" class="brand" id="btn-go-home" aria-label="Ga naar startscherm">
+              <img src="./assets/logo-beekers.png" alt="De Beekers" class="brand-logo" decoding="sync" />
+              <div class="brand-text">
+                <h1>DE BEEKERS</h1>
+                <div class="brand-sub">${escapeHtml(CONFIG.APP_SUBTITLE)}</div>
+              </div>
             </button>
+            <div class="header-actions">
+              ${ui.state.mode === 'supabase' ? `
+                <button type="button" class="icon-btn icon-btn-plain ${ui.syncing ? 'is-syncing' : ''}" id="btn-sync" aria-label="Vernieuwen" title="Vernieuwen" ${ui.syncing ? 'disabled' : ''}>${ICONS.refresh}</button>
+              ` : ''}
+              <button type="button" class="user-pill" id="btn-open-settings" aria-label="Profiel en instellingen">
+                <span id="header-user-name">${escapeHtml(user.shortName)}</span>
+                ${ICONS.settings}
+              </button>
+            </div>
           </div>
-        </div>
-      </header>
+        </header>
 
-      <main class="main-content" id="main-content">
-        ${ui.isOffline ? `<div class="offline-bar" role="status">Geen internetverbinding — wijzigingen worden mogelijk niet direct gesynchroniseerd.</div>` : ''}
-        ${ui.activeTab === 'woensdag' ? renderWoensdagTab(ui) : ''}
-        ${ui.activeTab === 'fantasy' ? renderFantasyTab(ui) : ''}
-        ${ui.activeTab === 'stand' ? renderStandTab(ui) : ''}
-        ${ui.activeTab === 'stats' ? renderStatsTab(ui) : ''}
-      </main>
+        <main class="main-content" id="main-content"></main>
 
-      <nav class="bottom-nav" aria-label="Hoofdnavigatie">
-        <div class="bottom-nav-inner">
-          <button class="nav-btn ${ui.activeTab === 'woensdag' ? 'active' : ''}" data-tab="woensdag" ${ui.activeTab === 'woensdag' ? 'aria-current="page"' : ''}>
-            ${ui.activeTab === 'woensdag' ? ICONS_FILLED.calendar : ICONS.calendar}
-            <span>Speeldag</span>
-          </button>
-          <button class="nav-btn ${ui.activeTab === 'fantasy' ? 'active' : ''}" data-tab="fantasy" ${ui.activeTab === 'fantasy' ? 'aria-current="page"' : ''}>
-            ${ui.activeTab === 'fantasy' ? ICONS_FILLED.trophy : ICONS.trophy}
-            <span>Fantasy</span>
-          </button>
-          <button class="nav-btn ${ui.activeTab === 'stand' ? 'active' : ''}" data-tab="stand" ${ui.activeTab === 'stand' ? 'aria-current="page"' : ''}>
-            ${ui.activeTab === 'stand' ? ICONS_FILLED.chart : ICONS.chart}
-            <span>Stand</span>
-          </button>
-          <button class="nav-btn ${ui.activeTab === 'stats' ? 'active' : ''}" data-tab="stats" ${ui.activeTab === 'stats' ? 'aria-current="page"' : ''}>
-            ${ui.activeTab === 'stats' ? ICONS_FILLED.star : ICONS.star}
-            <span>Stats</span>
-          </button>
-        </div>
-      </nav>
-    </div>
-    ${ui.modal ? renderModal(ui) : ''}
+        <nav class="bottom-nav" aria-label="Hoofdnavigatie">
+          <div class="bottom-nav-inner">
+            ${NAV_ITEMS.map((item) => `
+              <button type="button" class="nav-btn" data-tab="${item.key}">
+                <span class="nav-icon" aria-hidden="true">${ICONS[item.icon]}</span>
+                <span>${item.label}</span>
+              </button>
+            `).join('')}
+          </div>
+        </nav>
+      </div>
+      <div id="modal-root"></div>
+    `;
+    bindShellEvents();
+  }
+
+  updateShellChrome(user);
+
+  const mainEl = document.getElementById('main-content');
+  const modalRoot = document.getElementById('modal-root');
+
+  const nextMainHtml = `
+    ${ui.isOffline ? `<div class="offline-bar" role="status">Geen internetverbinding — wijzigingen worden mogelijk niet direct gesynchroniseerd.</div>` : ''}
+    ${ui.activeTab === 'woensdag' ? renderWoensdagTab(ui) : ''}
+    ${ui.activeTab === 'fantasy' ? renderFantasyTab(ui) : ''}
+    ${ui.activeTab === 'stand' ? renderStandTab(ui) : ''}
+    ${ui.activeTab === 'stats' ? renderStatsTab(ui) : ''}
   `;
+  const nextModalHtml = ui.modal ? renderModal(ui) : '';
 
-  bindAppEvents();
-  if (shouldAnimateTab) {
-    document.getElementById('main-content')?.classList.add('is-tab-entering');
+  const mainChanged = nextMainHtml !== lastMainHtml;
+  const modalChanged = nextModalHtml !== lastModalHtml;
+
+  if (mainChanged && mainEl) {
+    mainEl.innerHTML = nextMainHtml;
+    lastMainHtml = nextMainHtml;
+  }
+  if (modalChanged && modalRoot) {
+    modalRoot.innerHTML = nextModalHtml;
+    lastModalHtml = nextModalHtml;
+  }
+
+  if (mainChanged || modalChanged) {
+    bindAppEvents({ bindMain: mainChanged, bindModal: modalChanged });
+  }
+
+  if (shouldAnimateTab && mainEl) {
+    mainEl.classList.remove('is-tab-entering');
+    void mainEl.offsetWidth;
+    mainEl.classList.add('is-tab-entering');
   }
   if (shouldAnimatePresence) {
     document.getElementById('presence-details-panel')?.classList.add('is-entering');
@@ -705,17 +805,17 @@ function render({ scrollTop = false, scrollBehavior = 'smooth' } = {}) {
     document.getElementById('modal-backdrop')?.classList.add('is-entering');
     document.querySelector('.modal')?.classList.add('is-entering');
   }
-  if (prevModalScroll && document.querySelector('.modal')) {
+  if (modalChanged && prevModalScroll && document.querySelector('.modal')) {
     document.querySelector('.modal').scrollTop = prevModalScroll;
   }
   if (typeof window !== 'undefined') {
     if (scrollTop) {
       window.scrollTo({ top: 0, behavior: scrollBehavior });
-    } else if (prevWinScroll) {
+    } else if (mainChanged && prevWinScroll) {
       window.scrollTo({ top: prevWinScroll, behavior: 'instant' });
     }
   }
-  if (focusSelector && !scrollTop) {
+  if ((mainChanged || modalChanged) && focusSelector && !scrollTop) {
     document.querySelector(focusSelector)?.focus({ preventScroll: true });
   }
 }
@@ -826,37 +926,19 @@ function bindLoginEvents() {
 // ============================================================
 // App Event Handlers
 // ============================================================
-function bindAppEvents() {
-  document.querySelectorAll('[data-tab]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const nextTab = btn.dataset.tab;
-      if (nextTab === ui.activeTab) {
-        if (typeof window !== 'undefined') {
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }
-        return;
-      }
-      ui.activeTab = nextTab;
-      ui.swapRoundNumber = null;
-      ui.swapFirstPlayerId = null;
-      render({ scrollTop: true, scrollBehavior: 'instant' });
-    });
-  });
+const boundEvents = new WeakMap();
 
-  document.getElementById('btn-go-home')?.addEventListener('click', () => {
-    ui.activeTab = 'woensdag';
-    ui.modal = null;
-    ui.swapRoundNumber = null;
-    ui.swapFirstPlayerId = null;
-    render({ scrollTop: true });
-  });
+function bindAppEvents({ bindMain = true, bindModal = true } = {}) {
+  if (!bindMain && !bindModal) return;
+  const bindOnce = (el, evt, fn) => {
+    if (!el) return;
+    let evts = boundEvents.get(el);
+    if (!evts) { evts = new Set(); boundEvents.set(el, evts); }
+    if (evts.has(evt)) return;
+    evts.add(evt);
+    el.addEventListener(evt, fn);
+  };
 
-  document.getElementById('btn-sync')?.addEventListener('click', () => reloadData(false));
-
-  document.getElementById('btn-open-settings')?.addEventListener('click', () => {
-    ui.modal = { type: 'settings', payload: {} };
-    render();
-  });
 
   function selectMatchdayById(mdId) {
     if (!mdId) return;
@@ -869,7 +951,7 @@ function bindAppEvents() {
     syncFantasyDraft();
   }
 
-  document.getElementById('btn-toggle-presence-details')?.addEventListener('click', () => {
+  bindOnce(document.getElementById('btn-toggle-presence-details'), 'click', () => {
     const md = getSelectedMatchday(ui);
     if (!md) return;
     ui.expandedPresenceMatchdayId = ui.expandedPresenceMatchdayId === md.id ? null : md.id;
@@ -907,7 +989,7 @@ function bindAppEvents() {
   }
 
   document.querySelectorAll('[data-step-matchday]').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    bindOnce(btn, 'click', () => {
       const targetId = btn.dataset.stepMatchday;
       if (!targetId) return;
       selectMatchdayById(targetId);
@@ -915,10 +997,10 @@ function bindAppEvents() {
     });
   });
 
-  document.getElementById('btn-open-matchday-picker')?.addEventListener('click', openMatchdayPicker);
-  document.getElementById('btn-open-matchday-overview')?.addEventListener('click', openMatchdayPicker);
+  bindOnce(document.getElementById('btn-open-matchday-picker'), 'click', openMatchdayPicker);
+  bindOnce(document.getElementById('btn-open-matchday-overview'), 'click', openMatchdayPicker);
 
-  document.getElementById('btn-cal-prev-month')?.addEventListener('click', () => {
+  bindOnce(document.getElementById('btn-cal-prev-month'), 'click', () => {
     if (ui.modal?.type !== 'matchdayPicker') return;
     let { year, month } = ui.modal.payload;
     month -= 1;
@@ -930,7 +1012,7 @@ function bindAppEvents() {
     render();
   });
 
-  document.getElementById('btn-cal-next-month')?.addEventListener('click', () => {
+  bindOnce(document.getElementById('btn-cal-next-month'), 'click', () => {
     if (ui.modal?.type !== 'matchdayPicker') return;
     let { year, month } = ui.modal.payload;
     month += 1;
@@ -942,7 +1024,7 @@ function bindAppEvents() {
     render();
   });
 
-  document.getElementById('btn-cal-today')?.addEventListener('click', () => {
+  bindOnce(document.getElementById('btn-cal-today'), 'click', () => {
     if (ui.modal?.type !== 'matchdayPicker') return;
     const todayParts = parseISODate(formatLocalISO());
     ui.modal.payload = {
@@ -954,7 +1036,7 @@ function bindAppEvents() {
   });
 
   document.querySelectorAll('[data-cal-date]').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    bindOnce(btn, 'click', () => {
       const mdId = btn.dataset.calMdId;
       const dateISO = btn.dataset.calDate;
       if (mdId) {
@@ -977,7 +1059,7 @@ function bindAppEvents() {
   });
 
   document.querySelectorAll('[data-cal-select-md]').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    bindOnce(btn, 'click', () => {
       selectMatchdayById(btn.dataset.calSelectMd);
       ui.modal = null;
       render();
@@ -986,7 +1068,7 @@ function bindAppEvents() {
   });
 
   document.querySelectorAll('[data-cal-jump]').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    bindOnce(btn, 'click', () => {
       if (ui.modal?.type !== 'matchdayPicker') return;
       const [yy, mm] = String(btn.dataset.calJump || '').split('-').map(Number);
       if (Number.isInteger(yy) && Number.isInteger(mm)) {
@@ -996,18 +1078,18 @@ function bindAppEvents() {
     });
   });
 
-  document.getElementById('btn-cal-start-date')?.addEventListener('click', (e) => {
+  bindOnce(document.getElementById('btn-cal-start-date'), 'click', (e) => {
     openNewMatchdayModal(e.currentTarget.dataset.startDate);
   });
 
-  document.getElementById('btn-cal-new-matchday')?.addEventListener('click', () => {
+  bindOnce(document.getElementById('btn-cal-new-matchday'), 'click', () => {
     const candidate = ui.modal?.type === 'matchdayPicker' ? ui.modal.payload?.selectedDate : null;
     openNewMatchdayModal(candidate);
   });
 
   // Persoonlijke RSVP
   document.querySelectorAll('[data-my-rsvp]').forEach((btn) => {
-    btn.addEventListener('click', () =>
+    bindOnce(btn, 'click', () =>
       withAction(async () => {
         const md = getSelectedMatchday(ui);
         const user = getCurrentUser(ui);
@@ -1025,7 +1107,7 @@ function bindAppEvents() {
 
   // Toggle speler in de lijst
   document.querySelectorAll('[data-toggle-attend]').forEach((btn) => {
-    btn.addEventListener('click', () =>
+    bindOnce(btn, 'click', () =>
       withAction(async () => {
         const md = getSelectedMatchday(ui);
         if (!md) return;
@@ -1038,13 +1120,13 @@ function bindAppEvents() {
   });
 
   // Gast toevoegen modal
-  document.getElementById('btn-open-guest-modal')?.addEventListener('click', () => {
+  bindOnce(document.getElementById('btn-open-guest-modal'), 'click', () => {
     ui.modal = { type: 'addGuest', payload: {} };
     render();
     document.getElementById('guest-name-input')?.focus();
   });
 
-  document.getElementById('btn-confirm-add-guest')?.addEventListener('click', () =>
+  bindOnce(document.getElementById('btn-confirm-add-guest'), 'click', () =>
     withAction(async () => {
       const name = document.getElementById('guest-name-input')?.value.trim() || '';
       const rawPts = document.getElementById('guest-pts-input')?.value ?? '';
@@ -1064,12 +1146,12 @@ function bindAppEvents() {
   );
 
   // Nieuwe speeldag
-  document.getElementById('btn-new-matchday')?.addEventListener('click', () => {
+  bindOnce(document.getElementById('btn-new-matchday'), 'click', () => {
     openNewMatchdayModal();
   });
 
   document.querySelectorAll('[data-quick-md-date]').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    bindOnce(btn, 'click', () => {
       if (ui.modal?.type !== 'newMatchday') return;
       const d = btn.dataset.quickMdDate;
       if (!parseISODate(d)) return;
@@ -1078,7 +1160,7 @@ function bindAppEvents() {
     });
   });
 
-  document.getElementById('new-md-date')?.addEventListener('change', (e) => {
+  bindOnce(document.getElementById('new-md-date'), 'change', (e) => {
     if (ui.modal?.type !== 'newMatchday') return;
     const d = e.target.value;
     if (!parseISODate(d)) return;
@@ -1086,7 +1168,7 @@ function bindAppEvents() {
     render();
   });
 
-  document.getElementById('btn-confirm-new-md')?.addEventListener('click', () =>
+  bindOnce(document.getElementById('btn-confirm-new-md'), 'click', () =>
     withAction(async () => {
       const dateVal = document.getElementById('new-md-date').value;
       if (!dateVal) return;
@@ -1154,8 +1236,8 @@ function bindAppEvents() {
     });
   }
 
-  document.getElementById('btn-shuffle-round-1')?.addEventListener('click', () => runShuffle(1));
-  document.getElementById('btn-shuffle-next-round')?.addEventListener('click', () => {
+  bindOnce(document.getElementById('btn-shuffle-round-1'), 'click', () => runShuffle(1));
+  bindOnce(document.getElementById('btn-shuffle-next-round'), 'click', () => {
     const md = getSelectedMatchday(ui);
     const rounds = ui.state.matches
       .filter((m) => m.matchdayId === md.id)
@@ -1164,7 +1246,7 @@ function bindAppEvents() {
     runShuffle(nextRound);
   });
   document.querySelectorAll('[data-reshuffle-round]').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    bindOnce(btn, 'click', () => {
       const roundNum = Number(btn.dataset.reshuffleRound);
       const md = getSelectedMatchday(ui);
       const hasScores = ui.state.matches.some(
@@ -1185,7 +1267,7 @@ function bindAppEvents() {
 
   // Handmatig wisselen
   document.querySelectorAll('[data-toggle-swap]').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    bindOnce(btn, 'click', () => {
       const r = Number(btn.dataset.toggleSwap);
       if (ui.swapRoundNumber === r) {
         ui.swapRoundNumber = null;
@@ -1199,7 +1281,7 @@ function bindAppEvents() {
   });
 
   document.querySelectorAll('[data-swap-player]').forEach((btn) => {
-    btn.addEventListener('click', () =>
+    bindOnce(btn, 'click', () =>
       withAction(async () => {
         const pid = btn.dataset.swapPlayer;
         const roundNum = Number(btn.dataset.swapRound);
@@ -1233,14 +1315,14 @@ function bindAppEvents() {
   });
 
   // WhatsApp Share
-  document.getElementById('btn-share-draw')?.addEventListener('click', () => {
+  bindOnce(document.getElementById('btn-share-draw'), 'click', () => {
     const md = getSelectedMatchday(ui);
     const dayMatches = ui.state.matches.filter((m) => m.matchdayId === md.id);
     const text = formatDrawForWhatsApp(md, dayMatches, getPlayersMap(ui.state));
     shareText(text, `Loting ${md.label}`);
   });
 
-  document.getElementById('btn-share-recap')?.addEventListener('click', () => {
+  bindOnce(document.getElementById('btn-share-recap'), 'click', () => {
     const md = getSelectedMatchday(ui);
     const dayMatches = ui.state.matches.filter((m) => m.matchdayId === md.id);
     const dayAwards = ui.state.awards.filter((a) => a.matchdayId === md.id);
@@ -1257,7 +1339,7 @@ function bindAppEvents() {
 
   // Score modal
   document.querySelectorAll('[data-edit-score]').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    bindOnce(btn, 'click', () => {
       const m = ui.state.matches.find((x) => x.id === btn.dataset.editScore);
       if (!m) return;
       const initialSets = m.completed
@@ -1272,7 +1354,7 @@ function bindAppEvents() {
   });
 
   // Awards
-  document.getElementById('btn-open-award-modal')?.addEventListener('click', () => {
+  bindOnce(document.getElementById('btn-open-award-modal'), 'click', () => {
     const md = getSelectedMatchday(ui);
     const eligiblePlayers = md?.attendingPlayerIds?.length
       ? ui.state.players.filter((p) => md.attendingPlayerIds.includes(p.id))
@@ -1289,7 +1371,7 @@ function bindAppEvents() {
   });
 
   document.querySelectorAll('[data-select-award-key]').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    bindOnce(btn, 'click', () => {
       if (ui.modal?.type !== 'award') return;
       const note = document.getElementById('award-note-input')?.value ?? ui.modal.payload.note ?? '';
       ui.modal.payload = {
@@ -1302,7 +1384,7 @@ function bindAppEvents() {
   });
 
   document.querySelectorAll('[data-select-award-player]').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    bindOnce(btn, 'click', () => {
       if (ui.modal?.type !== 'award') return;
       const note = document.getElementById('award-note-input')?.value ?? ui.modal.payload.note ?? '';
       ui.modal.payload = {
@@ -1314,12 +1396,12 @@ function bindAppEvents() {
     });
   });
 
-  document.getElementById('btn-toggle-absent-fantasy')?.addEventListener('click', () => {
+  bindOnce(document.getElementById('btn-toggle-absent-fantasy'), 'click', () => {
     ui.showAbsentInFantasy = !ui.showAbsentInFantasy;
     render();
   });
   document.querySelectorAll('[data-delete-award]').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    bindOnce(btn, 'click', () => {
       const awardId = btn.dataset.deleteAward;
       openConfirmModal({
         title: 'Award verwijderen?',
@@ -1337,7 +1419,7 @@ function bindAppEvents() {
 
   // Fantasy Squad Selection
   document.querySelectorAll('[data-toggle-fantasy-player]').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    bindOnce(btn, 'click', () => {
       const pid = btn.dataset.toggleFantasyPlayer;
       if (ui.draftPickedIds.includes(pid)) {
         ui.draftPickedIds = ui.draftPickedIds.filter((id) => id !== pid);
@@ -1354,14 +1436,14 @@ function bindAppEvents() {
   });
 
   document.querySelectorAll('[data-set-captain]').forEach((btn) => {
-    btn.addEventListener('click', (e) => {
+    bindOnce(btn, 'click', (e) => {
       e.stopPropagation();
       ui.draftCaptainId = btn.dataset.setCaptain;
       render();
     });
   });
 
-  document.getElementById('btn-save-fantasy')?.addEventListener('click', () =>
+  bindOnce(document.getElementById('btn-save-fantasy'), 'click', () =>
     withAction(async () => {
       const md = getSelectedMatchday(ui);
       if (isFantasyClosed(md, new Date(), ui.state.matches)) {
@@ -1393,7 +1475,7 @@ function bindAppEvents() {
 
   // Spelersprofiel modal openen & onderling doorklikken
   document.querySelectorAll('[data-open-player]').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    bindOnce(btn, 'click', () => {
       const pid = btn.dataset.openPlayer;
       if (!pid || !getPlayersMap(ui.state).has(pid)) return;
       if (ui.modal?.type === 'playerProfile') {
@@ -1411,7 +1493,7 @@ function bindAppEvents() {
     });
   });
 
-  document.getElementById('btn-profile-back')?.addEventListener('click', () => {
+  bindOnce(document.getElementById('btn-profile-back'), 'click', () => {
     if (ui.modal?.type !== 'playerProfile') return;
     const history = [...(ui.modal.payload.history || [])];
     const prevId = history.pop();
@@ -1427,16 +1509,16 @@ function bindAppEvents() {
     render();
     restoreFocusAfterModal();
   };
-  document.getElementById('btn-close-modal')?.addEventListener('click', closeActiveModal);
-  document.getElementById('btn-close-modal-cancel')?.addEventListener('click', closeActiveModal);
-  document.getElementById('btn-confirm-dialog')?.addEventListener('click', async () => {
+  bindOnce(document.getElementById('btn-close-modal'), 'click', closeActiveModal);
+  bindOnce(document.getElementById('btn-close-modal-cancel'), 'click', closeActiveModal);
+  bindOnce(document.getElementById('btn-confirm-dialog'), 'click', async () => {
     const fn = ui.modal?.payload?.onConfirm;
     ui.modal = null;
     ui.lastModalTriggerSelector = null;
     render();
     if (fn) await fn();
   });
-  document.getElementById('modal-backdrop')?.addEventListener('click', (e) => {
+  bindOnce(document.getElementById('modal-backdrop'), 'click', (e) => {
     if (e.target.id === 'modal-backdrop') {
       ui.modal = null;
       render();
@@ -1445,14 +1527,14 @@ function bindAppEvents() {
   });
 
   document.querySelectorAll('[data-select-set]').forEach((el) => {
-    el.addEventListener('click', (e) => {
+    bindOnce(el, 'click', (e) => {
       if (e.target.closest('button')) return;
       ui.modal.payload.activeSetIdx = Number(el.dataset.selectSet);
       render();
     });
   });
 
-  document.getElementById('btn-add-set')?.addEventListener('click', () => {
+  bindOnce(document.getElementById('btn-add-set'), 'click', () => {
     const sets = ui.modal.payload.sets;
     if (sets.length >= 3) return;
     sets.push({ a: 0, b: 0 });
@@ -1461,7 +1543,7 @@ function bindAppEvents() {
   });
 
   document.querySelectorAll('[data-remove-set]').forEach((btn) => {
-    btn.addEventListener('click', (e) => {
+    bindOnce(btn, 'click', (e) => {
       e.stopPropagation();
       const idx = Number(btn.dataset.removeSet);
       const sets = ui.modal.payload.sets;
@@ -1474,7 +1556,7 @@ function bindAppEvents() {
   });
 
   document.querySelectorAll('[data-preset-score]').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    bindOnce(btn, 'click', () => {
       const [a, b] = btn.dataset.presetScore.split('-').map(Number);
       const sets = ui.modal.payload.sets;
       const idx = Math.min(ui.modal.payload.activeSetIdx ?? 0, sets.length - 1);
@@ -1484,7 +1566,7 @@ function bindAppEvents() {
   });
 
   document.querySelectorAll('[data-step-score]').forEach((btn) => {
-    btn.addEventListener('click', (e) => {
+    bindOnce(btn, 'click', (e) => {
       e.stopPropagation();
       const side = btn.dataset.stepScore;
       const idx = Number(btn.dataset.setIdx ?? 0);
@@ -1501,7 +1583,7 @@ function bindAppEvents() {
     });
   });
 
-  document.getElementById('btn-confirm-score')?.addEventListener('click', () =>
+  bindOnce(document.getElementById('btn-confirm-score'), 'click', () =>
     withAction(async () => {
       const { matchId, sets } = ui.modal.payload;
       const finalSets = sets.filter((s, idx) => idx === 0 || s.a > 0 || s.b > 0);
@@ -1528,7 +1610,7 @@ function bindAppEvents() {
     })
   );
 
-  document.getElementById('btn-confirm-award')?.addEventListener('click', () =>
+  bindOnce(document.getElementById('btn-confirm-award'), 'click', () =>
     withAction(async () => {
       const md = getSelectedMatchday(ui);
       const user = getCurrentUser(ui);
@@ -1568,7 +1650,7 @@ function bindAppEvents() {
   );
 
   // Push notifications
-  document.getElementById('btn-enable-push')?.addEventListener('click', () =>
+  bindOnce(document.getElementById('btn-enable-push'), 'click', () =>
     withAction(async () => {
       if (!('Notification' in window) || !('serviceWorker' in navigator) || !('PushManager' in window)) {
         showToast('Meldingen worden op deze browser niet ondersteund. Op iPhone: zet de app eerst op je beginscherm.', true);
@@ -1595,7 +1677,7 @@ function bindAppEvents() {
     })
   );
 
-  document.getElementById('btn-disable-push')?.addEventListener('click', () =>
+  bindOnce(document.getElementById('btn-disable-push'), 'click', () =>
     withAction(async () => {
       if (!('serviceWorker' in navigator)) {
         showToast('Geen actieve meldingen gevonden.');
@@ -1620,7 +1702,7 @@ function bindAppEvents() {
 
   // Theme toggle (Systeem / Licht / Donker)
   document.querySelectorAll('[data-set-theme]').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    bindOnce(btn, 'click', () => {
       ui.themeMode = applyTheme(btn.dataset.setTheme);
       render();
     });
@@ -1628,7 +1710,7 @@ function bindAppEvents() {
 
   // Zoom-blokkade toggle (schakelbaar voor testen / toegankelijkheid)
   document.querySelectorAll('[data-set-zoom-lock]').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    bindOnce(btn, 'click', () => {
       ui.zoomLocked = applyZoomLock(btn.dataset.setZoomLock === 'on');
       showToast(ui.zoomLocked ? 'Zoomen op dit toestel uitgeschakeld.' : 'Zoomen weer toegestaan op dit toestel.');
       render();
@@ -1636,7 +1718,7 @@ function bindAppEvents() {
   });
 
   // Settings actions
-  document.getElementById('btn-logout')?.addEventListener('click', () =>
+  bindOnce(document.getElementById('btn-logout'), 'click', () =>
     withAction(async () => {
       await store.signOut();
       ui.currentUserId = null;
@@ -1648,7 +1730,7 @@ function bindAppEvents() {
     })
   );
 
-  document.getElementById('btn-add-sub')?.addEventListener('click', () =>
+  bindOnce(document.getElementById('btn-add-sub'), 'click', () =>
     withAction(async () => {
       const nameEl = document.getElementById('add-sub-name');
       const ptsEl = document.getElementById('add-sub-pts');
@@ -1668,7 +1750,7 @@ function bindAppEvents() {
   );
 
   document.querySelectorAll('[data-edit-pts]').forEach((input) => {
-    input.addEventListener('change', () =>
+    bindOnce(input, 'change', () =>
       withAction(async () => {
         const pid = input.dataset.editPts;
         const pts = Math.max(1, Math.min(100, Number(input.value) || 5));
@@ -1680,7 +1762,7 @@ function bindAppEvents() {
   });
 
   document.querySelectorAll('[data-reset-pin]').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    bindOnce(btn, 'click', () => {
       const pid = btn.dataset.resetPin;
       const p = getPlayersMap(ui.state).get(pid);
       if (ui.state.mode === 'supabase') {
@@ -1708,7 +1790,7 @@ function bindAppEvents() {
   });
 
   document.querySelectorAll('[data-delete-guest]').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    bindOnce(btn, 'click', () => {
       const pid = btn.dataset.deleteGuest;
       const p = getPlayersMap(ui.state).get(pid);
       openConfirmModal({
@@ -1725,7 +1807,7 @@ function bindAppEvents() {
     });
   });
 
-  document.getElementById('btn-refresh-app')?.addEventListener('click', () =>
+  bindOnce(document.getElementById('btn-refresh-app'), 'click', () =>
     withAction(async () => {
       if (navigator.onLine === false) {
         showToast('Je bent offline — maak eerst verbinding om de nieuwste versie op te halen.', true);
@@ -1748,7 +1830,7 @@ function bindAppEvents() {
     })
   );
 
-  document.getElementById('btn-export-backup')?.addEventListener('click', () => {
+  bindOnce(document.getElementById('btn-export-backup'), 'click', () => {
     const json = exportStateBackup(ui.state);
     const blob = new Blob([json], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -1760,7 +1842,7 @@ function bindAppEvents() {
     showToast('Backup gedownload.');
   });
 
-  document.getElementById('btn-reset-demo')?.addEventListener('click', () => {
+  bindOnce(document.getElementById('btn-reset-demo'), 'click', () => {
     ui.state = { mode: 'local', lastSyncedAt: new Date().toISOString(), ...resetLocalDemoData() };
     ui.selectedMatchdayId =
       ui.state.matchdays.find((m) => m.status === 'open')?.id || ui.state.matchdays[0]?.id;
