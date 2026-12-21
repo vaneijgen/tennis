@@ -154,6 +154,16 @@ test('Alle views escapen vijandige speler-/datum-/award-invoer (XSS & attribute 
   const loginHtml = renderLoginScreen(ui);
   assertNoUnescapedInjection(loginHtml, 'Login grid');
   assert.match(loginHtml, /<h1 class="login-title">DE BEEKERS<\/h1>/);
+  assert.match(loginHtml, /id="btn-toggle-login-guests"[^>]*aria-expanded="false"/);
+  assert.match(loginHtml, />Gast</);
+  assert.equal(loginHtml.includes('id="login-guests-panel"'), false);
+  assert.equal(loginHtml.includes('Bert Croimans'), false);
+
+  const loginGuestsOpenHtml = renderLoginScreen({ ...ui, loginGuestsOpen: true });
+  assertNoUnescapedInjection(loginGuestsOpenHtml, 'Login grid (guests open)');
+  assert.match(loginGuestsOpenHtml, /id="btn-toggle-login-guests"[^>]*aria-expanded="true"/);
+  assert.match(loginGuestsOpenHtml, /id="login-guests-panel"/);
+  assert.match(loginGuestsOpenHtml, /Bert Croimans/);
   assertNoUnescapedInjection(renderLoginScreen({ ...ui, pinPlayerId: ui.currentUserId }), 'PIN screen');
   const woensdagHtml = renderWoensdagTab(ui);
   assertNoUnescapedInjection(woensdagHtml, 'Woensdag tab');
@@ -203,8 +213,8 @@ test('Alle views escapen vijandige speler-/datum-/award-invoer (XSS & attribute 
 
   const fantasyPloegenHtml = renderFantasyTab({ ...ui, fantasySubTab: 'ploegen' });
   assertNoUnescapedInjection(fantasyPloegenHtml, 'Fantasy ploegen');
-  assert.match(fantasyPloegenHtml, /id="subtab-fantasy-ploegen"[^>]*aria-selected="true"/);
-  assert.match(fantasyPloegenHtml, /Ploegen \(1\)/);
+  assert.match(fantasyPloegenHtml, /id="subtab-fantasy-ploegen"[^>]*aria-selected="true"[\s\S]*?Punten/);
+  assert.match(fantasyPloegenHtml, /Punten & ploegen \(1\)/);
   assert.equal(fantasyPloegenHtml.includes('Jouw Fantasy Ploeg'), false);
   assert.equal(fantasyPloegenHtml.includes('fantasy-sticky-bar'), false);
 
@@ -248,7 +258,7 @@ test('Alle views escapen vijandige speler-/datum-/award-invoer (XSS & attribute 
   const compTennisHtml = renderCompetitieTab({ ...ui, competitieSubTab: 'tennis' });
   assertNoUnescapedInjection(compTennisHtml, 'Competitie tennis');
   assert.match(compTennisHtml, /<h2 class="subnav-title">Competitie<\/h2>/);
-  assert.match(compTennisHtml, /id="subtab-competitie-tennis"[^>]*aria-selected="true"/);
+  assert.match(compTennisHtml, /id="subtab-competitie-tennis"[^>]*aria-selected="true"[\s\S]*?Dubbel Plezier/);
   assert.match(compTennisHtml, /id="subtab-competitie-interclub"[^>]*aria-selected="false"/);
   assert.equal(compTennisHtml.includes('subtab-competitie-fantasy'), false);
   assert.match(compTennisHtml, /<div class="section-label">On the court<\/div>/);

@@ -110,21 +110,32 @@ export function renderLoginScreen(ui) {
 
         ${guests.length > 0 ? `
           <div class="login-guests-section">
-            <div class="login-guests-head">
-              <span class="section-label">Gasten</span>
-              <span class="tag tag-clay tag-mini">${guests.length}</span>
-            </div>
-            <div class="player-grid player-grid-compact mt-6">
-              ${guests.map((p) => `
-                <button type="button" class="player-tile player-tile-compact player-tile-guest" data-login-player="${escapeHtml(p.id)}">
-                  <span class="avatar avatar-sm" style="background:${safeHexColor(p.avatarColor)}" aria-hidden="true">${initials(p.name)}</span>
-                  <div class="player-tile-info">
-                    <div class="player-tile-name">${escapeHtml(p.name)}</div>
-                    <div class="player-tile-meta">Gast · ${p.points} ptn</div>
-                  </div>
-                </button>
-              `).join('')}
-            </div>
+            <button
+              type="button"
+              class="login-guests-toggle"
+              id="btn-toggle-login-guests"
+              aria-expanded="${Boolean(ui.loginGuestsOpen)}"
+              aria-controls="login-guests-panel"
+            >
+              <span class="login-guests-toggle-left">
+                <span class="section-label">Gast</span>
+                <span class="tag tag-clay tag-mini">${guests.length}</span>
+              </span>
+              <span class="login-guests-chevron" aria-hidden="true">${ICONS.chevronDown}</span>
+            </button>
+            ${ui.loginGuestsOpen ? `
+              <div class="player-grid player-grid-compact mt-8" id="login-guests-panel">
+                ${guests.map((p) => `
+                  <button type="button" class="player-tile player-tile-compact player-tile-guest" data-login-player="${escapeHtml(p.id)}">
+                    <span class="avatar avatar-sm" style="background:${safeHexColor(p.avatarColor)}" aria-hidden="true">${initials(p.name)}</span>
+                    <div class="player-tile-info">
+                      <div class="player-tile-name">${escapeHtml(p.name)}</div>
+                      <div class="player-tile-meta">Gast · ${p.points} ptn</div>
+                    </div>
+                  </button>
+                `).join('')}
+              </div>
+            ` : ''}
           </div>
         ` : ''}
       </div>
@@ -617,7 +628,7 @@ export function renderFantasyTab(ui) {
   const activeKey = validKeys.includes(ui.fantasySubTab) ? ui.fantasySubTab : 'ploeg';
   const items = [
     { key: 'ploeg', label: 'Ploeg', icon: ICONS.users },
-    { key: 'ploegen', label: 'Ploegen', icon: ICONS.trophy },
+    { key: 'ploegen', label: 'Punten', icon: ICONS.trophy },
     { key: 'klassement', label: 'Klassement', icon: ICONS.chart },
   ];
 
@@ -701,7 +712,7 @@ export function renderFantasyTab(ui) {
 
         <section class="card">
           <div class="card-header">
-            <h2 class="card-title">Ploegen (${dayPicks.length})</h2>
+            <h2 class="card-title">Punten & ploegen (${dayPicks.length})</h2>
           </div>
           ${dayPicks.length === 0 ? `
             <p class="muted m-0">Nog geen ploegen ingediend voor deze speeldag.</p>
@@ -1109,7 +1120,7 @@ export function renderCompetitieTab(ui) {
   const validKeys = ['tennis', 'interclub'];
   const activeKey = validKeys.includes(ui.competitieSubTab) ? ui.competitieSubTab : 'tennis';
   const items = [
-    { key: 'tennis', label: 'Tennis', icon: ICONS.tennis },
+    { key: 'tennis', label: 'Dubbel Plezier', icon: ICONS.tennis },
     { key: 'interclub', label: 'Interclub', icon: ICONS.shield },
   ];
 

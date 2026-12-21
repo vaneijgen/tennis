@@ -605,15 +605,48 @@ body.is-login {
 
 .login-guests-section {
   margin-top: 12px;
-  padding-top: 11px;
+  padding-top: 10px;
   border-top: 1px dashed var(--rg-line);
 }
 
-.login-guests-head {
+.login-guests-toggle {
+  width: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--rg-bg);
+  border: 1px solid var(--rg-line);
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.login-guests-toggle:hover {
+  border-color: rgba(194, 84, 45, 0.38);
+}
+
+.login-guests-toggle-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.login-guests-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--rg-muted);
+  transition: transform 0.16s ease;
+}
+
+.login-guests-chevron svg.icon {
+  width: 16px;
+  height: 16px;
+}
+
+.login-guests-toggle[aria-expanded="true"] .login-guests-chevron {
+  transform: rotate(180deg);
 }
 
 .player-tile-guest {

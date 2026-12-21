@@ -140,6 +140,7 @@ const ui = {
   zoomLocked: applyZoomLock(loadSavedZoomLock()),
 
   // Login / PIN flow
+  loginGuestsOpen: false,
   pinPlayerId: null,
   pinBuffer: '',
   pinSetupFirst: null,
@@ -949,6 +950,11 @@ async function handlePinDigit(digit) {
 }
 
 function bindLoginEvents() {
+  document.getElementById('btn-toggle-login-guests')?.addEventListener('click', () => {
+    ui.loginGuestsOpen = !ui.loginGuestsOpen;
+    render();
+  });
+
   document.querySelectorAll('[data-login-player]').forEach((btn) => {
     btn.addEventListener('click', () => {
       ui.pinPlayerId = btn.dataset.loginPlayer;
