@@ -795,6 +795,69 @@ export function renderModal(ui) {
     `;
   }
 
+  if (type === 'interclubMatch') {
+    const isEdit = Boolean(payload?.id);
+    const dateVal = parseISODate(payload?.date) ? payload.date : formatLocalISO();
+    const timeVal = String(payload?.time || '19:00');
+    const venueVal = payload?.venue === 'away' ? 'away' : 'home';
+    const opponentVal = String(payload?.opponent || '');
+    const locationVal = String(payload?.location || '');
+    const scoreVal = String(payload?.score || '');
+
+    return `
+      <div class="modal-backdrop" id="modal-backdrop">
+        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title-interclub">
+          <div class="card-header modal-header-sticky">
+            <div>
+              <div class="section-label">Heren 35 - 3</div>
+              <h2 class="card-title mt-2" id="modal-title-interclub">${isEdit ? 'Ontmoeting bewerken' : 'Nieuwe ontmoeting'}</h2>
+            </div>
+            <button type="button" class="btn btn-outline btn-sm" id="btn-close-modal">Sluiten</button>
+          </div>
+
+          <div class="form-field">
+            <label for="ic-opponent-input">Tegenstander *</label>
+            <input type="text" id="ic-opponent-input" maxlength="60" value="${escapeHtml(opponentVal)}" placeholder="bv. TC Peer" />
+          </div>
+
+          <div class="interclub-form-grid">
+            <div class="form-field">
+              <label for="ic-date-input">Datum *</label>
+              <input type="date" id="ic-date-input" value="${escapeHtml(dateVal)}" />
+            </div>
+            <div class="form-field">
+              <label for="ic-time-input">Uur</label>
+              <input type="time" id="ic-time-input" value="${escapeHtml(timeVal)}" />
+            </div>
+          </div>
+
+          <div class="form-field">
+            <label>Thuis of uit</label>
+            <div class="theme-toggle theme-toggle-2" role="group" aria-label="Thuis of uit kiezen">
+              <button type="button" class="theme-btn ${venueVal === 'home' ? 'active' : ''}" data-ic-venue="home" aria-pressed="${venueVal === 'home'}">Thuis</button>
+              <button type="button" class="theme-btn ${venueVal === 'away' ? 'active' : ''}" data-ic-venue="away" aria-pressed="${venueVal === 'away'}">Uit</button>
+            </div>
+          </div>
+
+          <div class="form-field">
+            <label for="ic-location-input">Locatie / opmerking (optioneel)</label>
+            <input type="text" id="ic-location-input" maxlength="100" value="${escapeHtml(locationVal)}" placeholder="bv. Gravel buiten · samenkomst 18:30" />
+          </div>
+
+          <div class="form-field">
+            <label for="ic-score-input">Uitslag (optioneel)</label>
+            <input type="text" id="ic-score-input" maxlength="20" value="${escapeHtml(scoreVal)}" placeholder="bv. 4-2" />
+          </div>
+
+          <div class="modal-actions">
+            <button type="button" class="btn btn-outline flex-1" id="btn-close-modal-cancel">Annuleer</button>
+            <button type="button" class="btn btn-green flex-2" id="btn-confirm-interclub">${isEdit ? 'Opslaan' : 'Toevoegen'}</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
   if (type === 'confirm') {
     return `
       <div class="modal-backdrop" id="modal-backdrop">

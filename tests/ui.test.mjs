@@ -11,6 +11,7 @@ import {
 } from '../js/ui/utils.js';
 import {
   renderFantasyTab,
+  renderInterclubTab,
   renderLoginScreen,
   renderStandTab,
   renderStatsTab,
@@ -163,6 +164,9 @@ test('Alle views escapen vijandige speler-/datum-/award-invoer (XSS & attribute 
   assert.equal(woensdagHtml.includes('id="presence-details-panel"'), false);
   assert.match(woensdagHtml, /Compleet/);
   assert.match(woensdagHtml, /class="court-vs-btn"/);
+  assert.match(woensdagHtml, /class="court-arena">Philippe-Chatrier<\/div>/);
+  assert.match(woensdagHtml, /Delta 10/);
+  assert.equal(woensdagHtml.includes('Topbalans'), false);
 
   // Buiten wisselmodus zijn spelersnamen op courts aanklikbaar voor profiel
   const woensdagNoSwapHtml = renderWoensdagTab({ ...ui, swapRoundNumber: null, swapFirstPlayerId: null });
@@ -216,6 +220,41 @@ test('Alle views escapen vijandige speler-/datum-/award-invoer (XSS & attribute 
 
   assert.match(standHtml, /data-open-player=/);
   assert.match(renderStatsTab(ui), /data-open-player=/);
+
+  // Interclub tab: empty state + populated upcoming/played + XSS escaping
+  const interclubEmptyHtml = renderInterclubTab({ ...ui, interclubMatches: [] });
+  assert.match(interclubEmptyHtml, /Heren 35 - 3/);
+  assert.match(interclubEmptyHtml, /tennisenpadelvlaanderen\.be\/nl\/tennis\/tennis_interclub/);
+  assert.match(interclubEmptyHtml, /Nog geen ontmoetingen gepland/);
+
+  const interclubPopHtml = renderInterclubTab({
+    ...ui,
+    interclubMatches: [
+      {
+        id: 'ic-1',
+        date: '2099-05-08',
+        time: '19:00',
+        venue: 'home',
+        opponent: '<script>evil</script> TC Peer',
+        location: '<img src=x onerror="alert(1)">',
+        score: '',
+      },
+      {
+        id: 'ic-2',
+        date: '2026-04-17',
+        time: '19:00',
+        venue: 'away',
+        opponent: 'TC Bree',
+        location: 'Bree',
+        score: '4-2',
+      },
+    ],
+  });
+  assertNoUnescapedInjection(interclubPopHtml, 'Interclub tab');
+  assert.match(interclubPopHtml, /Aankomende ontmoetingen \(1\)/);
+  assert.match(interclubPopHtml, /Afgelopen \/ gespeeld \(1\)/);
+  assert.match(interclubPopHtml, /TC Bree/);
+  assert.match(interclubPopHtml, /4-2/);
 });
 
 test('Alle 6 modals renderen schoon en escapen vijandige payloads', () => {
@@ -290,6 +329,26 @@ test('Alle 6 modals renderen schoon en escapen vijandige payloads', () => {
   assert.match(awardModalHtml, /data-select-award-player="safe-1"/);
   assert.equal(awardModalHtml.includes('<select'), false);
   assertNoUnescapedInjection(awardModalHtml, 'Award modal cards');
+
+  // Interclub modal renders cleanly and escapes hostile values
+  const icModalHtml = renderModal({
+    ...ui,
+    modal: {
+      type: 'interclubMatch',
+      payload: {
+        id: 'ic-1',
+        date: '2099-05-08',
+        time: '19:00',
+        venue: 'away',
+        opponent: '<script>x</script>',
+        location: '<img src=x onerror=1>',
+        score: '<b>4-2</b>',
+      },
+    },
+  });
+  assert.match(icModalHtml, /id="btn-confirm-interclub"/);
+  assert.match(icModalHtml, /data-ic-venue="away" aria-pressed="true"/);
+  assertNoUnescapedInjection(icModalHtml, 'Interclub modal');
 
   // Matchday summary helper
   const summary = getMatchdaySummary(ui.state.matchdays[0], ui.state.matches);

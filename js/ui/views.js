@@ -4,6 +4,9 @@ import {
   FANTASY_RULES,
   FUNNY_AWARDS,
   cleanMatchdayLabel,
+  formatLocalISO,
+  formatMatchdayLabel,
+  parseISODate,
 } from '../data/defaultData.js';
 import {
   buildFantasyLeaderboard,
@@ -15,7 +18,6 @@ import {
   validateFantasyPick,
 } from '../fantasy.js';
 import { evaluateMatchScore } from '../matchScore.js';
-import { getBalanceBadge } from '../shuffler.js';
 import { computeFunnyHighlights, computePlayerStats } from '../stats.js';
 import { ICONS } from './icons.js';
 import {
@@ -124,11 +126,9 @@ export function renderCourtCard(m, playersMap, ui, isSwapMode = false) {
   const isSingles = teamA.length === 1 && teamB.length === 1;
   const typeLabel = isSingles ? 'Enkel' : 'Dubbel';
   const diff = Math.abs((m.teamARating || 0) - (m.teamBRating || 0));
-  const bal = getBalanceBadge(diff);
-  const courtTitle =
-    m.courtNumber === 1
-      ? `Court 1 · ${typeLabel} · Philippe-Chatrier`
-      : `Court 2 · ${typeLabel} · Suzanne-Lenglen`;
+  const courtHeader = `Court ${m.courtNumber} · ${typeLabel}`;
+  const courtArena =
+    m.courtNumber === 1 ? 'Philippe-Chatrier' : 'Suzanne-Lenglen';
 
   const scoreEval = m.completed ? evaluateMatchScore(m) : null;
   const aWon = Boolean(scoreEval?.aWon);
@@ -156,8 +156,13 @@ export function renderCourtCard(m, playersMap, ui, isSwapMode = false) {
     <div class="court-card">
       <div class="court-lines">
         <div class="court-top">
-          <span class="court-name">${courtTitle}</span>
-          <span class="court-diff">${bal.label} (Δ${diff})</span>
+          <div class="court-heading">
+            <div class="court-heading-row">
+              <span class="court-name">${courtHeader}</span>
+              <span class="court-diff" aria-label="Delta ${diff}">Delta ${diff}</span>
+            </div>
+            <div class="court-arena">${courtArena}</div>
+          </div>
         </div>
 
         <div class="court-teams">
@@ -1039,5 +1044,130 @@ export function renderStatsTab(ui) {
         `).join('')}
       </div>
     </section>
+  `;
+}
+
+const INTERCLUB_PORTAL_URL = 'https://www.tennisenpadelvlaanderen.be/nl/tennis/tennis_interclub';
+
+function getDaysUntilLabel(isoDate, todayISO) {
+  const target = parseISODate(isoDate);
+  const today = parseISODate(todayISO);
+  if (!target || !today) return '';
+  const tMs = new Date(target.year, target.month, target.day).getTime();
+  const nowMs = new Date(today.year, today.month, today.day).getTime();
+  const diffDays = Math.round((tMs - nowMs) / 86400000);
+  if (diffDays === 0) return 'Vandaag';
+  if (diffDays === 1) return 'Morgen';
+  if (diffDays > 1) return `Over ${diffDays} dagen`;
+  if (diffDays === -1) return 'Gisteren';
+  return `${Math.abs(diffDays)} dagen geleden`;
+}
+
+export function renderInterclubTab(ui) {
+  const todayISO = formatLocalISO();
+  const fixtures = Array.isArray(ui.interclubMatches) ? ui.interclubMatches : [];
+  const upcoming = fixtures
+    .filter((f) => !f.score && f.date >= todayISO)
+    .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')) || String(a.time || '').localeCompare(String(b.time || '')));
+  const played = fixtures
+    .filter((f) => Boolean(f.score) || f.date < todayISO)
+    .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+
+  const renderFixtureRow = (f) => {
+    const isHome = f.venue !== 'away';
+    const dayLabel = f.date ? formatMatchdayLabel(f.date) : 'Datum te bepalen';
+    const countdown = f.date ? getDaysUntilLabel(f.date, todayISO) : '';
+    return `
+      <div class="interclub-row">
+        <div class="interclub-row-top">
+          <div class="interclub-row-meta">
+            <span class="tag ${isHome ? 'tag-green' : 'tag-clay'} tag-mini">${isHome ? 'Thuis' : 'Uit'}</span>
+            <span class="interclub-date">${escapeHtml(dayLabel)}${f.time ? ` · ${escapeHtml(f.time)}` : ''}</span>
+          </div>
+          ${f.score
+            ? `<span class="tag tag-gold tag-mini">${escapeHtml(f.score)}</span>`
+            : countdown
+              ? `<span class="muted text-xxs">${escapeHtml(countdown)}</span>`
+              : ''}
+        </div>
+        <div class="interclub-opponent">vs. ${escapeHtml(f.opponent || 'Onbekende tegenstander')}</div>
+        ${f.location ? `<div class="muted text-xs">${escapeHtml(f.location)}</div>` : ''}
+        <div class="interclub-row-actions">
+          <button type="button" class="btn btn-outline btn-sm" data-edit-interclub="${escapeHtml(f.id)}">
+            Bewerken
+          </button>
+          <button type="button" class="btn-ghost interclub-delete-btn" data-delete-interclub="${escapeHtml(f.id)}" aria-label="Verwijder ontmoeting tegen ${escapeHtml(f.opponent || 'tegenstander')}">
+            Verwijder
+          </button>
+        </div>
+      </div>
+    `;
+  };
+
+  return `
+    <section class="card interclub-hero-card">
+      <div class="card-header">
+        <div>
+          <div class="section-label">Competitie · TPC Bocholt</div>
+          <h2 class="card-title">Interclub — Heren 35 - 3</h2>
+        </div>
+        <span class="tag tag-green">Heren 35 · Afd. 3</span>
+      </div>
+      <p class="muted text-xs mb-12">
+        Overzicht van geplande interclubontmoetingen met onze ploeg op basis van Tennis en Padel Vlaanderen.
+      </p>
+      <div class="interclub-hero-actions">
+        <button type="button" class="btn btn-green btn-sm" id="btn-add-interclub">
+          ${ICONS.plus} Ontmoeting toevoegen
+        </button>
+        <a
+          href="${INTERCLUB_PORTAL_URL}"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="btn btn-outline btn-sm interclub-ext-link"
+        >
+          Tennis Vlaanderen ${ICONS.external}
+        </a>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <div class="section-label">Kalender</div>
+          <h2 class="card-title">Aankomende ontmoetingen (${upcoming.length})</h2>
+        </div>
+      </div>
+      ${upcoming.length === 0 ? `
+        <div class="stats-empty-state">
+          <div class="stats-empty-title">Nog geen ontmoetingen gepland</div>
+          <p class="muted m-0">
+            Zodra de kalender van Heren 35 - 3 gepubliceerd is op Tennis en Padel Vlaanderen, voeg je de matchen hier toe.
+          </p>
+        </div>
+      ` : `
+        <div class="interclub-list">
+          ${upcoming.map(renderFixtureRow).join('')}
+        </div>
+      `}
+    </section>
+
+    ${played.length > 0 ? `
+      <section class="card">
+        <div class="card-header">
+          <div>
+            <div class="section-label">Resultaten</div>
+            <h2 class="card-title">Afgelopen / gespeeld (${played.length})</h2>
+          </div>
+        </div>
+        <div class="interclub-list">
+          ${played.map(renderFixtureRow).join('')}
+        </div>
+      </section>
+    ` : ''}
+
+    <div class="muted text-xs interclub-note">
+      Let op: Tennis en Padel Vlaanderen biedt geen publieke live feed voor automatische synchronisatie in de browser. Ontmoetingen worden lokaal op dit toestel bewaard.
+    </div>
   `;
 }

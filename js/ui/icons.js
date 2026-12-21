@@ -12,6 +12,8 @@ export const ICONS = {
   chevronRight: `<svg class="icon" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>`,
   chevronDown: `<svg class="icon" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>`,
   plus: `<svg class="icon" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>`,
+  shield: `<svg class="icon" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>`,
+  external: `<svg class="icon" viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>`,
 };
 
 export const ICONS_FILLED = {
@@ -19,4 +21,5 @@ export const ICONS_FILLED = {
   trophy: `<svg class="icon icon-filled" viewBox="0 0 24 24"><path d="M6 9H4a2 2 0 0 1-2-2V5h4M18 9h2a2 2 0 0 0 2-2V5h-4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M6 4h12v6a6 6 0 0 1-12 0V4z" fill="currentColor" stroke="currentColor" stroke-width="1.5"/><path d="M12 16v4M8 20h8" fill="none" stroke="currentColor" stroke-width="2.2"/></svg>`,
   chart: `<svg class="icon icon-filled" viewBox="0 0 24 24"><rect x="4" y="12" width="4.2" height="9" rx="1.2" fill="currentColor" stroke="none"/><rect x="9.9" y="4" width="4.2" height="17" rx="1.2" fill="currentColor" stroke="none"/><rect x="15.8" y="9" width="4.2" height="12" rx="1.2" fill="currentColor" stroke="none"/></svg>`,
   star: `<svg class="icon icon-filled" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" fill="currentColor" stroke="currentColor" stroke-width="1.6"/></svg>`,
+  shield: `<svg class="icon icon-filled" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" fill="currentColor" stroke="currentColor" stroke-width="1.4"/></svg>`,
 };

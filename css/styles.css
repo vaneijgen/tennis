@@ -126,7 +126,7 @@ svg.icon {
   max-width: 660px;
   margin: 0 auto;
   min-height: 100vh;
-  padding-bottom: 84px;
+  padding-bottom: calc(76px + max(0px, calc(env(safe-area-inset-bottom, 0px) - 14px)));
 }
 
 /* Top Header — Clean solid Roland Garros Green + iOS safe-area top */
@@ -1109,10 +1109,19 @@ svg.icon {
 }
 
 .court-top {
+  margin-bottom: 10px;
+}
+
+.court-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.court-heading-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 10px;
   gap: 8px;
 }
 
@@ -1122,14 +1131,24 @@ svg.icon {
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: #fff;
+  white-space: nowrap;
+}
+
+.court-arena {
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.86);
+  letter-spacing: 0.02em;
 }
 
 .court-diff {
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 700;
   background: rgba(15, 76, 58, 0.45);
   padding: 2px 8px;
   border-radius: 6px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .court-teams {
@@ -1446,7 +1465,7 @@ table.rg-table tr:last-child td {
   margin-bottom: 6px;
 }
 
-/* Bottom Navigation */
+/* Bottom Navigation — lowered slightly on Face ID iPhones while keeping safe clearance */
 .bottom-nav {
   position: fixed;
   bottom: 0;
@@ -1457,14 +1476,14 @@ table.rg-table tr:last-child td {
   display: flex;
   justify-content: center;
   z-index: 40;
-  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-bottom: max(0px, calc(env(safe-area-inset-bottom, 0px) - 14px));
 }
 
 .bottom-nav-inner {
   width: 100%;
   max-width: 660px;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
 }
 
 .nav-btn {
@@ -1472,12 +1491,13 @@ table.rg-table tr:last-child td {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 10px 4px;
-  gap: 4px;
-  font-size: 11px;
+  padding: 8px 2px 6px;
+  gap: 3px;
+  font-size: 10.5px;
   font-weight: 600;
   color: var(--rg-muted);
   position: relative;
+  white-space: nowrap;
 }
 
 .nav-icon {
@@ -2875,7 +2895,7 @@ details.breakdown-details summary::-webkit-details-marker {
 
 .fantasy-sticky-bar {
   position: sticky;
-  bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(60px + max(0px, calc(env(safe-area-inset-bottom, 0px) - 14px)));
   z-index: 20;
   display: flex;
   align-items: center;
@@ -3045,4 +3065,104 @@ details.breakdown-details summary::-webkit-details-marker {
 }
 :root[data-theme="dark"] .fantasy-sticky-bar {
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
+}
+
+/* ============================================================
+   Interclub (TPC Bocholt — Heren 35 - 3)
+   ============================================================ */
+.interclub-hero-card {
+  border-left: 3px solid var(--rg-green);
+}
+
+.interclub-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.interclub-hero-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.interclub-hero-actions svg.icon {
+  width: 14px;
+  height: 14px;
+}
+
+.interclub-ext-link {
+  text-decoration: none;
+}
+
+.interclub-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.interclub-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 12px 13px;
+  border-radius: 10px;
+  background: var(--rg-bg);
+  border: 1px solid var(--rg-line);
+}
+
+.interclub-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.interclub-row-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.interclub-date {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--rg-muted);
+}
+
+.interclub-opponent {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--rg-ink);
+}
+
+.interclub-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.interclub-delete-btn {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--rg-muted);
+}
+
+.interclub-delete-btn:hover {
+  color: var(--rg-danger);
+}
+
+.interclub-form-grid {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: 10px;
+}
+
+.interclub-note {
+  padding: 0 4px;
+  line-height: 1.45;
 }
