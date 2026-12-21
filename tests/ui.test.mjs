@@ -155,9 +155,20 @@ test('Alle views escapen vijandige speler-/datum-/award-invoer (XSS & attribute 
   assert.match(woensdagHtml, /id="btn-new-matchday"/);
   assert.match(woensdagHtml, /Nieuwe speeldag/);
   assert.equal(woensdagHtml.includes('+ Woensdag'), false);
-  assert.match(woensdagHtml, /class="attendance-summary"/);
-  assert.match(woensdagHtml, /id="btn-open-guest-modal"/);
-  assert.equal(woensdagHtml.includes('attendance-grid'), false);
+  // Wanneer de loting al gedaan is, klappen Jouw deelname en Aanwezigheid standaard in
+  assert.match(woensdagHtml, /id="btn-toggle-presence-details"/);
+  assert.match(woensdagHtml, /aria-expanded="false"/);
+  assert.equal(woensdagHtml.includes('id="presence-details-panel"'), false);
+
+  const woensdagExpandedHtml = renderWoensdagTab({
+    ...ui,
+    expandedPresenceMatchdayId: ui.selectedMatchdayId,
+  });
+  assertNoUnescapedInjection(woensdagExpandedHtml, 'Woensdag tab (expanded)');
+  assert.match(woensdagExpandedHtml, /aria-expanded="true"/);
+  assert.match(woensdagExpandedHtml, /class="attendance-summary"/);
+  assert.match(woensdagExpandedHtml, /id="btn-open-guest-modal"/);
+  assert.equal(woensdagExpandedHtml.includes('attendance-grid'), false);
   assertNoUnescapedInjection(renderFantasyTab(ui), 'Fantasy tab');
   assertNoUnescapedInjection(renderStandTab(ui), 'Stand tab');
   assertNoUnescapedInjection(renderStatsTab(ui), 'Stats tab');

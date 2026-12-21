@@ -240,6 +240,137 @@ export function renderWoensdagTab(ui) {
   const matchdayCountText =
     totalMatchdays === 1 ? 'Maandoverzicht · 1 dag' : `Maandoverzicht · ${totalMatchdays} dagen`;
 
+  const isDrafted = rounds.length > 0;
+  const presenceExpanded = !isDrafted || ui.expandedPresenceMatchdayId === md?.id;
+  const myStatusLabel =
+    myStatus === 'yes' ? 'Aanwezig' : myStatus === 'no' ? 'Afwezig' : 'Onbevestigd';
+  const myStatusDotClass =
+    myStatus === 'yes' ? 'is-yes' : myStatus === 'no' ? 'is-no' : 'is-pending';
+
+  const rsvpCardHtml = md ? `
+    <section class="rsvp-card">
+      <div>
+        <div class="section-label">Jouw deelname</div>
+        <div class="rsvp-prompt">
+          Speel je mee op ${escapeHtml(cleanMatchdayLabel(md.label).toLowerCase())}?
+        </div>
+        <div class="muted text-xs mt-2">
+          Zodra 8 spelers aanwezig zijn, start de loting automatisch.
+        </div>
+      </div>
+      <div class="rsvp-toggle" role="group" aria-label="Aanwezigheid bevestigen">
+        <button class="rsvp-btn ${myStatus === 'yes' ? 'active-yes' : ''}" data-my-rsvp="yes">Aanwezig</button>
+        <button class="rsvp-btn ${myStatus === 'no' ? 'active-no' : ''}" data-my-rsvp="no">Afwezig</button>
+      </div>
+    </section>
+  ` : '';
+
+  const attendanceCardHtml = md ? `
+    <section class="card attendance-card">
+      <div class="card-header attendance-header">
+        <div>
+          <div class="section-label">Aanwezigheid</div>
+          <h2 class="card-title">${attendingCount} van 8 bevestigd</h2>
+        </div>
+        <span class="tag ${canShuffle ? 'tag-green' : 'tag-neutral'}">
+          ${attendingCount === 8
+            ? 'Compleet'
+            : attendingCount === 6
+              ? '6/8 · dubbel + enkel'
+              : attendingCount === 4
+                ? '4/8 · 1 dubbel'
+                : `Nog ${8 - attendingCount} nodig`}
+        </span>
+      </div>
+
+      <div class="attendance-summary">
+        <div class="attendance-row">
+          <span class="attendance-label">
+            <span class="attendance-dot is-yes" aria-hidden="true"></span>
+            Aanwezig
+          </span>
+          <div class="attendance-names">
+            ${presentPlayers.length === 0
+              ? `<span class="attendance-empty">Nog niemand</span>`
+              : presentPlayers.map((p, idx) => `
+                <button
+                  type="button"
+                  class="attendance-name is-yes"
+                  data-toggle-attend="${escapeHtml(p.id)}"
+                  aria-pressed="true"
+                  aria-label="${escapeHtml(p.name)} op afwezig zetten"
+                >${escapeHtml(p.shortName)}${p.isReplacement ? ` <span class="attendance-guest-tag">(gast)</span>` : ''}</button>${idx < presentPlayers.length - 1 ? '<span class="attendance-sep" aria-hidden="true">, </span>' : ''}
+              `).join('')}
+          </div>
+        </div>
+
+        ${absentPlayers.length > 0 ? `
+          <div class="attendance-row">
+            <span class="attendance-label">
+              <span class="attendance-dot is-no" aria-hidden="true"></span>
+              Afwezig
+            </span>
+            <div class="attendance-names">
+              ${absentPlayers.map((p, idx) => `
+                <button
+                  type="button"
+                  class="attendance-name is-no"
+                  data-toggle-attend="${escapeHtml(p.id)}"
+                  aria-pressed="false"
+                  aria-label="${escapeHtml(p.name)} op aanwezig zetten"
+                >${escapeHtml(p.shortName)}</button>${idx < absentPlayers.length - 1 ? '<span class="attendance-sep" aria-hidden="true">, </span>' : ''}
+              `).join('')}
+            </div>
+          </div>
+        ` : ''}
+
+        ${pendingPlayers.length > 0 ? `
+          <div class="attendance-row">
+            <span class="attendance-label">
+              <span class="attendance-dot is-pending" aria-hidden="true"></span>
+              Wachten
+            </span>
+            <div class="attendance-names">
+              ${pendingPlayers.map((p, idx) => `
+                <button
+                  type="button"
+                  class="attendance-name is-pending"
+                  data-toggle-attend="${escapeHtml(p.id)}"
+                  aria-pressed="false"
+                  aria-label="${escapeHtml(p.name)} op aanwezig zetten"
+                >${escapeHtml(p.shortName)}</button>${idx < pendingPlayers.length - 1 ? '<span class="attendance-sep" aria-hidden="true">, </span>' : ''}
+              `).join('')}
+            </div>
+          </div>
+        ` : ''}
+      </div>
+
+      <div class="attendance-guests-row">
+        <div class="attendance-guests-list">
+          <span class="attendance-guests-label">Gasten</span>
+          ${guestPlayers.map((p) => {
+            const on = attendingIds.includes(p.id);
+            return `
+              <button
+                type="button"
+                class="guest-toggle-link ${on ? 'is-yes' : ''}"
+                data-toggle-attend="${escapeHtml(p.id)}"
+                aria-pressed="${on}"
+              >
+                <span class="attendance-dot ${on ? 'is-yes' : 'is-pending'}" aria-hidden="true"></span>
+                <span>${escapeHtml(p.name)}</span>
+                <span class="chip-pts">${p.points}</span>
+              </button>
+            `;
+          }).join('')}
+          <button type="button" class="guest-add-link" id="btn-open-guest-modal">
+            + Gast toevoegen
+          </button>
+        </div>
+      </div>
+    </section>
+  ` : '';
+
   return `
     <div class="matchday-control">
       <div class="matchday-switcher">
@@ -294,125 +425,37 @@ export function renderWoensdagTab(ui) {
     </div>
 
     ${md ? `
-      <section class="rsvp-card">
-        <div>
-          <div class="section-label">Jouw deelname</div>
-          <div class="rsvp-prompt">
-            Speel je mee op ${escapeHtml(cleanMatchdayLabel(md.label).toLowerCase())}?
-          </div>
-          <div class="muted text-xs mt-2">
-            Zodra 8 spelers aanwezig zijn, start de loting automatisch.
-          </div>
-        </div>
-        <div class="rsvp-toggle" role="group" aria-label="Aanwezigheid bevestigen">
-          <button class="rsvp-btn ${myStatus === 'yes' ? 'active-yes' : ''}" data-my-rsvp="yes">Aanwezig</button>
-          <button class="rsvp-btn ${myStatus === 'no' ? 'active-no' : ''}" data-my-rsvp="no">Afwezig</button>
-        </div>
-      </section>
-
-      <section class="card attendance-card">
-        <div class="card-header attendance-header">
-          <div>
-            <div class="section-label">Aanwezigheid</div>
-            <h2 class="card-title">${attendingCount} van 8 bevestigd</h2>
-          </div>
-          <span class="tag ${canShuffle ? 'tag-green' : 'tag-neutral'}">
-            ${attendingCount === 8
-              ? 'Compleet'
-              : attendingCount === 6
-                ? '6/8 · dubbel + enkel'
-                : attendingCount === 4
-                  ? '4/8 · 1 dubbel'
-                  : `Nog ${8 - attendingCount} nodig`}
-          </span>
-        </div>
-
-        <div class="attendance-summary">
-          <div class="attendance-row">
-            <span class="attendance-label">
-              <span class="attendance-dot is-yes" aria-hidden="true"></span>
-              Aanwezig
+      ${isDrafted ? `
+        <div class="presence-collapsible ${presenceExpanded ? 'is-expanded' : ''}">
+          <button
+            type="button"
+            class="presence-toggle-bar"
+            id="btn-toggle-presence-details"
+            aria-expanded="${presenceExpanded}"
+            aria-controls="presence-details-panel"
+          >
+            <span class="presence-toggle-summary">
+              <span class="attendance-dot ${myStatusDotClass}" aria-hidden="true"></span>
+              <span>Jij: <strong>${myStatusLabel}</strong></span>
+              <span class="presence-toggle-sep" aria-hidden="true">·</span>
+              <span><strong>${attendingCount}/8</strong> aanwezig</span>
             </span>
-            <div class="attendance-names">
-              ${presentPlayers.length === 0
-                ? `<span class="attendance-empty">Nog niemand</span>`
-                : presentPlayers.map((p, idx) => `
-                  <button
-                    type="button"
-                    class="attendance-name is-yes"
-                    data-toggle-attend="${escapeHtml(p.id)}"
-                    aria-pressed="true"
-                    aria-label="${escapeHtml(p.name)} op afwezig zetten"
-                  >${escapeHtml(p.shortName)}${p.isReplacement ? ` <span class="attendance-guest-tag">(gast)</span>` : ''}</button>${idx < presentPlayers.length - 1 ? '<span class="attendance-sep" aria-hidden="true">, </span>' : ''}
-                `).join('')}
-            </div>
-          </div>
-
-          ${absentPlayers.length > 0 ? `
-            <div class="attendance-row">
-              <span class="attendance-label">
-                <span class="attendance-dot is-no" aria-hidden="true"></span>
-                Afwezig
-              </span>
-              <div class="attendance-names">
-                ${absentPlayers.map((p, idx) => `
-                  <button
-                    type="button"
-                    class="attendance-name is-no"
-                    data-toggle-attend="${escapeHtml(p.id)}"
-                    aria-pressed="false"
-                    aria-label="${escapeHtml(p.name)} op aanwezig zetten"
-                  >${escapeHtml(p.shortName)}</button>${idx < absentPlayers.length - 1 ? '<span class="attendance-sep" aria-hidden="true">, </span>' : ''}
-                `).join('')}
-              </div>
-            </div>
-          ` : ''}
-
-          ${pendingPlayers.length > 0 ? `
-            <div class="attendance-row">
-              <span class="attendance-label">
-                <span class="attendance-dot is-pending" aria-hidden="true"></span>
-                Wachten
-              </span>
-              <div class="attendance-names">
-                ${pendingPlayers.map((p, idx) => `
-                  <button
-                    type="button"
-                    class="attendance-name is-pending"
-                    data-toggle-attend="${escapeHtml(p.id)}"
-                    aria-pressed="false"
-                    aria-label="${escapeHtml(p.name)} op aanwezig zetten"
-                  >${escapeHtml(p.shortName)}</button>${idx < pendingPlayers.length - 1 ? '<span class="attendance-sep" aria-hidden="true">, </span>' : ''}
-                `).join('')}
-              </div>
+            <span class="presence-toggle-action">
+              <span>${presenceExpanded ? 'Verberg' : 'Deelname'}</span>
+              <span class="presence-toggle-chevron" aria-hidden="true">${ICONS.chevronDown}</span>
+            </span>
+          </button>
+          ${presenceExpanded ? `
+            <div class="presence-details-panel" id="presence-details-panel">
+              ${rsvpCardHtml}
+              ${attendanceCardHtml}
             </div>
           ` : ''}
         </div>
-
-        <div class="attendance-guests-row">
-          <div class="attendance-guests-list">
-            <span class="attendance-guests-label">Gasten</span>
-            ${guestPlayers.map((p) => {
-              const on = attendingIds.includes(p.id);
-              return `
-                <button
-                  type="button"
-                  class="guest-toggle-link ${on ? 'is-yes' : ''}"
-                  data-toggle-attend="${escapeHtml(p.id)}"
-                  aria-pressed="${on}"
-                >
-                  <span class="attendance-dot ${on ? 'is-yes' : 'is-pending'}" aria-hidden="true"></span>
-                  <span>${escapeHtml(p.name)}</span>
-                  <span class="chip-pts">${p.points}</span>
-                </button>
-              `;
-            }).join('')}
-            <button type="button" class="guest-add-link" id="btn-open-guest-modal">
-              + Gast toevoegen
-            </button>
-          </div>
-        </div>
-      </section>
+      ` : `
+        ${rsvpCardHtml}
+        ${attendanceCardHtml}
+      `}
 
       ${rounds.length === 0 ? `
         <section class="card empty-card">

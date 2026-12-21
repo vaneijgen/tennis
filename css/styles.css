@@ -133,7 +133,7 @@ svg.icon {
 .top-header {
   background: var(--rg-green);
   color: #fff;
-  padding: calc(12px + env(safe-area-inset-top, 0px)) 18px 12px;
+  padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 12px;
   border-bottom: 2px solid var(--rg-clay);
   position: sticky;
   top: 0;
@@ -144,39 +144,61 @@ svg.icon {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
 }
 
 .brand {
   display: flex;
   align-items: center;
   gap: 10px;
+  min-width: 0;
+  text-align: left;
+  color: #fff;
+  border-radius: 8px;
+  transition: opacity 0.14s ease, transform 0.1s ease;
+}
+
+.brand:hover {
+  opacity: 0.9;
+}
+
+.brand:active {
+  transform: scale(0.98);
 }
 
 .brand-logo {
-  width: 40px;
-  height: 40px;
+  width: 38px;
+  height: 38px;
   object-fit: contain;
   flex-shrink: 0;
 }
 
+.brand-text {
+  min-width: 0;
+}
+
 .brand h1 {
-  font-size: 18px;
+  font-size: 17px;
   font-weight: 800;
   line-height: 1.1;
-  letter-spacing: 0.01em;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
 }
 
 .brand-sub {
   font-size: 11px;
   color: rgba(255, 255, 255, 0.88);
   margin-top: 1px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .header-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+  flex-shrink: 0;
 }
 
 .icon-btn {
@@ -194,16 +216,37 @@ svg.icon {
   background: rgba(255, 255, 255, 0.18);
 }
 
+.icon-btn.icon-btn-plain {
+  width: 32px;
+  height: 32px;
+  background: transparent;
+  border: none;
+  color: rgba(255, 255, 255, 0.9);
+  transition: opacity 0.14s ease, transform 0.12s ease;
+}
+
+.icon-btn.icon-btn-plain:hover {
+  background: transparent;
+  color: #fff;
+  opacity: 0.82;
+}
+
+.icon-btn.icon-btn-plain:active {
+  transform: scale(0.9);
+}
+
 .user-pill {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   background: rgba(255, 255, 255, 0.1);
-  padding: 4px 10px 4px 4px;
+  padding: 6px 11px;
   border-radius: 99px;
   color: #fff;
   font-size: 13px;
   font-weight: 600;
+  white-space: nowrap;
+  transition: background 0.14s ease;
 }
 
 .user-pill:hover {
@@ -753,6 +796,82 @@ svg.icon {
   font-weight: 600;
   font-size: 13.5px;
   color: var(--rg-ink);
+}
+
+.presence-collapsible {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.presence-toggle-bar {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: var(--radius);
+  border: 1px solid var(--rg-line);
+  background: var(--rg-surface);
+  color: var(--rg-ink);
+  font-size: 13px;
+  text-align: left;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.presence-toggle-bar:hover {
+  border-color: rgba(15, 76, 58, 0.32);
+}
+
+.presence-toggle-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  color: var(--rg-muted);
+  min-width: 0;
+}
+
+.presence-toggle-summary strong {
+  color: var(--rg-ink);
+  font-weight: 700;
+}
+
+.presence-toggle-sep {
+  opacity: 0.55;
+}
+
+.presence-toggle-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--rg-green);
+  flex-shrink: 0;
+}
+
+.presence-toggle-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.16s ease;
+}
+
+.presence-toggle-chevron svg.icon {
+  width: 15px;
+  height: 15px;
+}
+
+.presence-toggle-bar[aria-expanded="true"] .presence-toggle-chevron {
+  transform: rotate(180deg);
+}
+
+.presence-details-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 
 .attendance-card {
@@ -2596,6 +2715,7 @@ details.breakdown-details summary::-webkit-details-marker {
   :root:not([data-theme="light"]) .cal-jump-chip,
   :root:not([data-theme="light"]) .matchday-nav-btn:hover:not(:disabled),
   :root:not([data-theme="light"]) .matchday-overview-link:hover,
+  :root:not([data-theme="light"]) .presence-toggle-action,
   :root:not([data-theme="light"]) .cal-weekday.is-usual {
     color: #7ED4B7;
   }
@@ -2632,6 +2752,7 @@ details.breakdown-details summary::-webkit-details-marker {
 :root[data-theme="dark"] .cal-jump-chip,
 :root[data-theme="dark"] .matchday-nav-btn:hover:not(:disabled),
 :root[data-theme="dark"] .matchday-overview-link:hover,
+:root[data-theme="dark"] .presence-toggle-action,
 :root[data-theme="dark"] .cal-weekday.is-usual {
   color: #7ED4B7;
 }

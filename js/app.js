@@ -37,8 +37,6 @@ import {
   getCurrentUser,
   getPlayersMap,
   getSelectedMatchday,
-  initials,
-  safeHexColor,
   toFriendlyError,
   urlBase64ToUint8Array,
 } from './ui/utils.js';
@@ -134,6 +132,7 @@ const ui = {
   // Handmatig spelers wisselen
   swapRoundNumber: null,
   swapFirstPlayerId: null,
+  expandedPresenceMatchdayId: null,
 
   // Fantasy draft buffer
   draftPickedIds: [],
@@ -582,7 +581,7 @@ async function reloadData(initial = false, silent = false) {
 // ============================================================
 let lastRenderedModalType = null;
 
-function render() {
+function render({ scrollTop = false } = {}) {
   const root = document.getElementById('app');
   if (!ui.state) return;
 
@@ -613,19 +612,18 @@ function render() {
       <a href="#main-content" class="skip-link">Spring naar inhoud</a>
       <header class="top-header">
         <div class="top-header-row">
-          <div class="brand">
+          <button type="button" class="brand" id="btn-go-home" aria-label="Ga naar startscherm">
             <img src="./assets/logo-beekers.png" alt="De Beekers" class="brand-logo" />
-            <div>
-              <h1>${escapeHtml(CONFIG.APP_NAME)}</h1>
+            <div class="brand-text">
+              <h1>DE BEEKERS</h1>
               <div class="brand-sub">${escapeHtml(CONFIG.APP_SUBTITLE)}</div>
             </div>
-          </div>
+          </button>
           <div class="header-actions">
             ${ui.state.mode === 'supabase' ? `
-              <button class="icon-btn" id="btn-sync" aria-label="Vernieuwen" title="Vernieuwen">${ICONS.refresh}</button>
+              <button type="button" class="icon-btn icon-btn-plain" id="btn-sync" aria-label="Vernieuwen" title="Vernieuwen">${ICONS.refresh}</button>
             ` : ''}
-            <button class="user-pill" id="btn-open-settings" aria-label="Profiel en instellingen">
-              <span class="avatar avatar-sm" style="background:${safeHexColor(user.avatarColor)}" aria-hidden="true">${initials(user.name)}</span>
+            <button type="button" class="user-pill" id="btn-open-settings" aria-label="Profiel en instellingen">
               <span>${escapeHtml(user.shortName)}</span>
               ${ICONS.settings}
             </button>
@@ -673,10 +671,14 @@ function render() {
   if (prevModalScroll && document.querySelector('.modal')) {
     document.querySelector('.modal').scrollTop = prevModalScroll;
   }
-  if (prevWinScroll && typeof window !== 'undefined') {
-    window.scrollTo({ top: prevWinScroll, behavior: 'instant' });
+  if (typeof window !== 'undefined') {
+    if (scrollTop) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else if (prevWinScroll) {
+      window.scrollTo({ top: prevWinScroll, behavior: 'instant' });
+    }
   }
-  if (focusSelector) {
+  if (focusSelector && !scrollTop) {
     document.querySelector(focusSelector)?.focus({ preventScroll: true });
   }
 }
@@ -790,11 +792,26 @@ function bindLoginEvents() {
 function bindAppEvents() {
   document.querySelectorAll('[data-tab]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      ui.activeTab = btn.dataset.tab;
+      const nextTab = btn.dataset.tab;
+      if (nextTab === ui.activeTab) {
+        if (typeof window !== 'undefined') {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+        return;
+      }
+      ui.activeTab = nextTab;
       ui.swapRoundNumber = null;
       ui.swapFirstPlayerId = null;
       render();
     });
+  });
+
+  document.getElementById('btn-go-home')?.addEventListener('click', () => {
+    ui.activeTab = 'woensdag';
+    ui.modal = null;
+    ui.swapRoundNumber = null;
+    ui.swapFirstPlayerId = null;
+    render({ scrollTop: true });
   });
 
   document.getElementById('btn-sync')?.addEventListener('click', () => reloadData(false));
@@ -810,8 +827,16 @@ function bindAppEvents() {
     ui.draftMatchdayId = null;
     ui.swapRoundNumber = null;
     ui.swapFirstPlayerId = null;
+    ui.expandedPresenceMatchdayId = null;
     syncFantasyDraft();
   }
+
+  document.getElementById('btn-toggle-presence-details')?.addEventListener('click', () => {
+    const md = getSelectedMatchday(ui);
+    if (!md) return;
+    ui.expandedPresenceMatchdayId = ui.expandedPresenceMatchdayId === md.id ? null : md.id;
+    render();
+  });
 
   function openMatchdayPicker() {
     const md = getSelectedMatchday(ui);
