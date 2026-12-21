@@ -2905,7 +2905,8 @@ details.breakdown-details summary::-webkit-details-marker {
 }
 
 .main-content.is-tab-entering,
-.presence-details-panel.is-entering {
+.presence-details-panel.is-entering,
+.subnav-panel.is-entering {
   animation: softReveal 0.18s ease-out;
 }
 
@@ -3271,4 +3272,124 @@ details.breakdown-details summary::-webkit-details-marker {
 .interclub-note {
   padding: 0 4px;
   line-height: 1.45;
+}
+
+/* ============================================================
+   Sub-navigation Pills (Competitie & Stats)
+   Inspired by clean pill filters (Tennis Vlaanderen style)
+   ============================================================ */
+.subnav-header {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.subnav-title {
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.025em;
+  color: var(--rg-ink);
+  padding: 0 2px;
+}
+
+.subnav-pills {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 8px;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  padding: 2px 2px 4px;
+  margin: -2px -2px -4px;
+}
+
+.subnav-pills::-webkit-scrollbar {
+  display: none;
+}
+
+.subnav-pill {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: var(--rg-surface);
+  border: 1px solid var(--rg-line);
+  color: var(--rg-ink);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.15;
+  white-space: nowrap;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.1s ease, box-shadow 0.15s ease;
+}
+
+.subnav-pill:hover:not(.is-active) {
+  border-color: rgba(15, 76, 58, 0.32);
+  background: var(--rg-green-soft);
+}
+
+.subnav-pill:active {
+  transform: scale(0.97);
+}
+
+.subnav-pill-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.subnav-pill svg.icon {
+  width: 15px;
+  height: 15px;
+  stroke-width: 2;
+}
+
+.subnav-pill.is-active {
+  background: var(--rg-clay);
+  border-color: var(--rg-clay);
+  color: #fff;
+  box-shadow: 0 3px 10px rgba(194, 84, 45, 0.22);
+}
+
+.subnav-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .subnav-pill:not(.is-active) {
+    background: var(--rg-surface);
+    color: var(--rg-ink);
+    border-color: var(--rg-line);
+  }
+  :root:not([data-theme="light"]) .subnav-pill:hover:not(.is-active) {
+    background: var(--rg-green-soft);
+    border-color: rgba(126, 212, 183, 0.35);
+  }
+  :root:not([data-theme="light"]) .subnav-pill.is-active {
+    background: var(--rg-clay);
+    border-color: var(--rg-clay);
+    color: #fff;
+    box-shadow: 0 3px 12px rgba(0, 0, 0, 0.35);
+  }
+}
+
+:root[data-theme="dark"] .subnav-pill:not(.is-active) {
+  background: var(--rg-surface);
+  color: var(--rg-ink);
+  border-color: var(--rg-line);
+}
+:root[data-theme="dark"] .subnav-pill:hover:not(.is-active) {
+  background: var(--rg-green-soft);
+  border-color: rgba(126, 212, 183, 0.35);
+}
+:root[data-theme="dark"] .subnav-pill.is-active {
+  background: var(--rg-clay);
+  border-color: var(--rg-clay);
+  color: #fff;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.35);
 }

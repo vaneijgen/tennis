@@ -880,14 +880,38 @@ export function renderFantasyTab(ui) {
   `;
 }
 
-export function renderStandTab(ui) {
-  const fantasyBoard = buildFantasyLeaderboard(
-    ui.state.players,
-    ui.state.matchdays,
-    ui.state.matches,
-    ui.state.fantasyPicks,
-    ui.state.awards
-  );
+function renderSubNavPills({ title, group, activeKey, items }) {
+  return `
+    <div class="subnav-header">
+      <h2 class="subnav-title">${escapeHtml(title)}</h2>
+      <div class="subnav-pills" role="tablist" aria-label="${escapeHtml(title)} categorieën">
+        ${items.map((item) => {
+          const isActive = item.key === activeKey;
+          const tabId = `subtab-${escapeHtml(group)}-${escapeHtml(item.key)}`;
+          const panelId = `subpanel-${escapeHtml(group)}`;
+          return `
+            <button
+              type="button"
+              id="${tabId}"
+              role="tab"
+              aria-selected="${isActive}"
+              aria-controls="${panelId}"
+              tabindex="${isActive ? '0' : '-1'}"
+              class="subnav-pill ${isActive ? 'is-active' : ''}"
+              data-subtab-group="${escapeHtml(group)}"
+              data-subtab="${escapeHtml(item.key)}"
+            >
+              <span class="subnav-pill-icon" aria-hidden="true">${item.icon}</span>
+              <span>${escapeHtml(item.label)}</span>
+            </button>
+          `;
+        }).join('')}
+      </div>
+    </div>
+  `;
+}
+
+function renderTennisStandCard(ui) {
   const tennisStats = computePlayerStats(
     ui.state.players,
     ui.state.matches,
@@ -941,7 +965,20 @@ export function renderStandTab(ui) {
         </table>
       </div>
     </section>
+  `;
+}
 
+function renderFantasyStandCard(ui) {
+  const fantasyBoard = buildFantasyLeaderboard(
+    ui.state.players,
+    ui.state.matchdays,
+    ui.state.matches,
+    ui.state.fantasyPicks,
+    ui.state.awards
+  );
+  const viewerId = ui.currentUserId;
+
+  return `
     <section class="card">
       <div class="card-header">
         <div>
@@ -983,7 +1020,55 @@ export function renderStandTab(ui) {
   `;
 }
 
+export function renderStandTab(ui) {
+  return `
+    ${renderTennisStandCard(ui)}
+    ${renderFantasyStandCard(ui)}
+  `;
+}
+
+export function renderCompetitieTab(ui) {
+  const validKeys = ['tennis', 'fantasy', 'interclub'];
+  const activeKey = validKeys.includes(ui.competitieSubTab) ? ui.competitieSubTab : 'tennis';
+  const items = [
+    { key: 'tennis', label: 'Tennis', icon: ICONS.tennis },
+    { key: 'fantasy', label: 'Fantasy', icon: ICONS.trophy },
+    { key: 'interclub', label: 'Interclub', icon: ICONS.shield },
+  ];
+
+  const panelContent =
+    activeKey === 'fantasy'
+      ? renderFantasyStandCard(ui)
+      : activeKey === 'interclub'
+        ? renderInterclubTab(ui)
+        : renderTennisStandCard(ui);
+
+  return `
+    ${renderSubNavPills({
+      title: 'Competitie',
+      group: 'competitie',
+      activeKey,
+      items,
+    })}
+    <div
+      class="subnav-panel"
+      id="subpanel-competitie"
+      role="tabpanel"
+      aria-labelledby="subtab-competitie-${escapeHtml(activeKey)}"
+    >
+      ${panelContent}
+    </div>
+  `;
+}
+
 export function renderStatsTab(ui) {
+  const validKeys = ['hof', 'players'];
+  const activeKey = validKeys.includes(ui.statsSubTab) ? ui.statsSubTab : 'hof';
+  const items = [
+    { key: 'hof', label: 'Hall of Fame', icon: ICONS.star },
+    { key: 'players', label: 'Spelers', icon: ICONS.users },
+  ];
+
   const playerStats = computePlayerStats(
     ui.state.players,
     ui.state.matches,
@@ -991,71 +1076,93 @@ export function renderStatsTab(ui) {
     ui.state.awards,
     ui.state.matchdays
   );
-  const funnyHighlights = computeFunnyHighlights(playerStats);
-  const hasPlayedMatches = (ui.state.matches || []).some((m) => m.completed);
 
-  return `
-    <section class="card">
-      <div class="card-header">
-        <div>
-          <div class="section-label">Prijzenkast</div>
-          <h2 class="card-title">Hall of Fame</h2>
-        </div>
-      </div>
-      ${hasPlayedMatches ? `
-        <div class="funny-grid">
-          ${funnyHighlights.map((h) => `
-            <div class="funny-card">
-              <div class="funny-title"><span>${h.emoji}</span><span>${escapeHtml(h.title)}</span></div>
-              <div class="muted text-xxs">${escapeHtml(h.subtitle)}</div>
-              <div class="funny-winner">${escapeHtml(h.winner)}</div>
-              <div class="funny-metric">${escapeHtml(h.metric)}</div>
+  const panelContent =
+    activeKey === 'players'
+      ? `
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <div class="section-label">Spelers</div>
+              <h2 class="card-title">Profielen & partners</h2>
             </div>
-          `).join('')}
-        </div>
-      ` : `
-        <div class="stats-empty-state">
-          <div class="stats-empty-title">Nog geen uitslagen gespeeld</div>
-          <p class="muted m-0">Zodra de eerste wedstrijdscore wordt ingevuld, verschijnen hier automatisch de Hall of Fame-titels, reeksen en duo-statistieken.</p>
-        </div>
-      `}
-    </section>
-
-    <section class="card">
-      <div class="card-header">
-        <div>
-          <div class="section-label">Spelers</div>
-          <h2 class="card-title">Profielen & partners</h2>
-        </div>
-      </div>
-      <div class="stack-8">
-        ${playerStats.map((st) => `
-          <button type="button" class="list-card profile-card-clickable" data-open-player="${escapeHtml(st.player.id)}" aria-label="Bekijk volledig profiel van ${escapeHtml(st.player.name)}">
-            <div class="list-card-top">
-              <div class="row-gap-10">
-                <span class="avatar" style="background:${safeHexColor(st.player.avatarColor)}" aria-hidden="true">${initials(st.player.name)}</span>
-                <div>
-                  <div class="profile-name">${escapeHtml(st.player.name)}</div>
-                  <div class="muted text-xs">
-                    ${st.player.points} ptn · ${st.played} matchen (${st.wins}W / ${st.losses}V)
+          </div>
+          <div class="stack-8">
+            ${playerStats.map((st) => `
+              <button type="button" class="list-card profile-card-clickable" data-open-player="${escapeHtml(st.player.id)}" aria-label="Bekijk volledig profiel van ${escapeHtml(st.player.name)}">
+                <div class="list-card-top">
+                  <div class="row-gap-10">
+                    <span class="avatar" style="background:${safeHexColor(st.player.avatarColor)}" aria-hidden="true">${initials(st.player.name)}</span>
+                    <div>
+                      <div class="profile-name">${escapeHtml(st.player.name)}</div>
+                      <div class="muted text-xs">
+                        ${st.player.points} ptn · ${st.played} matchen (${st.wins}W / ${st.losses}V)
+                      </div>
+                    </div>
+                  </div>
+                  <div class="row-gap-6">
+                    <span class="tag tag-green">${st.winPct}%</span>
+                    <span class="profile-chevron" aria-hidden="true">›</span>
                   </div>
                 </div>
+                <div class="profile-stats">
+                  <span>Sets: <strong>${st.setsWon}–${st.setsLost}</strong></span>
+                  <span>Beste partner: <strong>${st.bestPartner ? `${escapeHtml(st.bestPartner.player.shortName)} (${st.bestPartner.wins}/${st.bestPartner.played})` : '—'}</strong></span>
+                  <span>Vaakst verslagen: <strong>${st.bestOpponent ? `${escapeHtml(st.bestOpponent.player.shortName)} (${st.bestOpponent.wins}W)` : '—'}</strong></span>
+                  <span>Reeks: <strong>${st.bestStreak}</strong></span>
+                </div>
+              </button>
+            `).join('')}
+          </div>
+        </section>
+      `
+      : (() => {
+          const funnyHighlights = computeFunnyHighlights(playerStats);
+          const hasPlayedMatches = (ui.state.matches || []).some((m) => m.completed);
+          return `
+            <section class="card">
+              <div class="card-header">
+                <div>
+                  <div class="section-label">Prijzenkast</div>
+                  <h2 class="card-title">Hall of Fame</h2>
+                </div>
               </div>
-              <div class="row-gap-6">
-                <span class="tag tag-green">${st.winPct}%</span>
-                <span class="profile-chevron" aria-hidden="true">›</span>
-              </div>
-            </div>
-            <div class="profile-stats">
-              <span>Sets: <strong>${st.setsWon}–${st.setsLost}</strong></span>
-              <span>Beste partner: <strong>${st.bestPartner ? `${escapeHtml(st.bestPartner.player.shortName)} (${st.bestPartner.wins}/${st.bestPartner.played})` : '—'}</strong></span>
-              <span>Vaakst verslagen: <strong>${st.bestOpponent ? `${escapeHtml(st.bestOpponent.player.shortName)} (${st.bestOpponent.wins}W)` : '—'}</strong></span>
-              <span>Reeks: <strong>${st.bestStreak}</strong></span>
-            </div>
-          </button>
-        `).join('')}
-      </div>
-    </section>
+              ${hasPlayedMatches ? `
+                <div class="funny-grid">
+                  ${funnyHighlights.map((h) => `
+                    <div class="funny-card">
+                      <div class="funny-title"><span>${h.emoji}</span><span>${escapeHtml(h.title)}</span></div>
+                      <div class="muted text-xxs">${escapeHtml(h.subtitle)}</div>
+                      <div class="funny-winner">${escapeHtml(h.winner)}</div>
+                      <div class="funny-metric">${escapeHtml(h.metric)}</div>
+                    </div>
+                  `).join('')}
+                </div>
+              ` : `
+                <div class="stats-empty-state">
+                  <div class="stats-empty-title">Nog geen uitslagen gespeeld</div>
+                  <p class="muted m-0">Zodra de eerste wedstrijdscore wordt ingevuld, verschijnen hier automatisch de Hall of Fame-titels, reeksen en duo-statistieken.</p>
+                </div>
+              `}
+            </section>
+          `;
+        })();
+
+  return `
+    ${renderSubNavPills({
+      title: 'Stats',
+      group: 'stats',
+      activeKey,
+      items,
+    })}
+    <div
+      class="subnav-panel"
+      id="subpanel-stats"
+      role="tabpanel"
+      aria-labelledby="subtab-stats-${escapeHtml(activeKey)}"
+    >
+      ${panelContent}
+    </div>
   `;
 }
 
@@ -1120,7 +1227,7 @@ export function renderInterclubTab(ui) {
     <section class="card interclub-hero-card">
       <div class="card-header">
         <div>
-          <div class="section-label">Competitie · TPC Bocholt</div>
+          <div class="section-label">TPC Bocholt</div>
           <h2 class="card-title">Interclub — Heren 35 - 3</h2>
         </div>
         <span class="tag tag-green">Heren 35 · Afd. 3</span>

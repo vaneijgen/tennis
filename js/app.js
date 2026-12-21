@@ -42,10 +42,9 @@ import {
   urlBase64ToUint8Array,
 } from './ui/utils.js';
 import {
+  renderCompetitieTab,
   renderFantasyTab,
-  renderInterclubTab,
   renderLoginScreen,
-  renderStandTab,
   renderStatsTab,
   renderWoensdagTab,
 } from './ui/views.js';
@@ -132,6 +131,8 @@ const ui = {
   state: null,
   currentUserId: null,
   activeTab: 'woensdag',
+  competitieSubTab: 'tennis',
+  statsSubTab: 'hof',
   selectedMatchdayId: null,
   busy: false,
   themeMode: applyTheme(loadSavedTheme()),
@@ -211,6 +212,7 @@ function captureFocusDescriptor() {
     'data-set-captain',
     'data-toggle-attend',
     'data-tab',
+    'data-subtab',
     'data-my-rsvp',
     'data-step-score',
     'data-reshuffle-round',
@@ -621,13 +623,13 @@ async function reloadData(initial = false, silent = false) {
 const NAV_ITEMS = [
   { key: 'woensdag', label: 'Speeldag', icon: 'calendar' },
   { key: 'fantasy', label: 'Fantasy', icon: 'trophy' },
-  { key: 'stand', label: 'Stand', icon: 'chart' },
+  { key: 'competitie', label: 'Competitie', icon: 'chart' },
   { key: 'stats', label: 'Stats', icon: 'star' },
-  { key: 'interclub', label: 'Interclub', icon: 'shield' },
 ];
 
 let lastRenderedModalType = null;
 let lastRenderedTab = null;
+let lastRenderedSubTabKey = null;
 let lastRenderedPresenceExpanded = null;
 let lastMainHtml = null;
 let lastModalHtml = null;
@@ -707,7 +709,22 @@ function render({ scrollTop = false, scrollBehavior = 'smooth' } = {}) {
   const shouldAnimateTab = Boolean(
     ui.currentUserId && lastRenderedTab && lastRenderedTab !== ui.activeTab
   );
+  const currentSubTabKey =
+    ui.activeTab === 'competitie'
+      ? `competitie:${ui.competitieSubTab}`
+      : ui.activeTab === 'stats'
+        ? `stats:${ui.statsSubTab}`
+        : null;
+  const shouldAnimateSubTab = Boolean(
+    ui.currentUserId &&
+      !shouldAnimateTab &&
+      currentSubTabKey &&
+      lastRenderedSubTabKey &&
+      currentSubTabKey !== lastRenderedSubTabKey &&
+      lastRenderedSubTabKey.split(':')[0] === ui.activeTab
+  );
   lastRenderedTab = ui.currentUserId ? ui.activeTab : null;
+  lastRenderedSubTabKey = ui.currentUserId ? currentSubTabKey : null;
 
   const presenceExpandedKey =
     ui.activeTab === 'woensdag' && ui.expandedPresenceMatchdayId
@@ -799,9 +816,8 @@ function render({ scrollTop = false, scrollBehavior = 'smooth' } = {}) {
     ${ui.isOffline ? `<div class="offline-bar" role="status">Geen internetverbinding — wijzigingen worden mogelijk niet direct gesynchroniseerd.</div>` : ''}
     ${ui.activeTab === 'woensdag' ? renderWoensdagTab(ui) : ''}
     ${ui.activeTab === 'fantasy' ? renderFantasyTab(ui) : ''}
-    ${ui.activeTab === 'stand' ? renderStandTab(ui) : ''}
+    ${ui.activeTab === 'competitie' ? renderCompetitieTab(ui) : ''}
     ${ui.activeTab === 'stats' ? renderStatsTab(ui) : ''}
-    ${ui.activeTab === 'interclub' ? renderInterclubTab(ui) : ''}
   `;
   const nextModalHtml = ui.modal ? renderModal(ui) : '';
 
@@ -825,6 +841,14 @@ function render({ scrollTop = false, scrollBehavior = 'smooth' } = {}) {
     mainEl.classList.remove('is-tab-entering');
     void mainEl.offsetWidth;
     mainEl.classList.add('is-tab-entering');
+  }
+  if (shouldAnimateSubTab) {
+    const panelEl = mainEl?.querySelector('.subnav-panel');
+    if (panelEl) {
+      panelEl.classList.remove('is-entering');
+      void panelEl.offsetWidth;
+      panelEl.classList.add('is-entering');
+    }
   }
   if (shouldAnimatePresence) {
     document.getElementById('presence-details-panel')?.classList.add('is-entering');
@@ -1226,6 +1250,36 @@ function bindAppEvents({ bindMain = true, bindModal = true } = {}) {
       restoreFocusAfterModal();
     })
   );
+
+  function switchSubTab(group, nextKey, { focus = false } = {}) {
+    if (group === 'competitie' && ui.competitieSubTab !== nextKey) {
+      ui.competitieSubTab = nextKey;
+      render();
+    } else if (group === 'stats' && ui.statsSubTab !== nextKey) {
+      ui.statsSubTab = nextKey;
+      render();
+    }
+    if (focus) {
+      document.getElementById(`subtab-${group}-${nextKey}`)?.focus({ preventScroll: true });
+    }
+  }
+
+  document.querySelectorAll('[data-subtab]').forEach((btn) => {
+    bindOnce(btn, 'click', () => {
+      switchSubTab(btn.dataset.subtabGroup, btn.dataset.subtab);
+    });
+    bindOnce(btn, 'keydown', (e) => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      const group = btn.dataset.subtabGroup;
+      const siblings = [...document.querySelectorAll(`[data-subtab-group="${group}"]`)];
+      const idx = siblings.indexOf(btn);
+      if (idx === -1 || siblings.length < 2) return;
+      e.preventDefault();
+      const delta = e.key === 'ArrowRight' ? 1 : -1;
+      const nextBtn = siblings[(idx + delta + siblings.length) % siblings.length];
+      switchSubTab(group, nextBtn.dataset.subtab, { focus: true });
+    });
+  });
 
   // Handmatig / opnieuw loten
   async function runShuffle(roundNumber) {
