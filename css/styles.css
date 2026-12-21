@@ -1890,13 +1890,17 @@ body.is-login {
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  font-weight: 600;
-  font-size: 13.5px;
+  font-weight: 700;
+  font-size: 14px;
   padding: 3px 5px;
   border-radius: 6px;
   width: 100%;
   text-align: left;
   color: #fff;
+}
+
+.court-player-name {
+  font-weight: 700;
 }
 
 .court-player-row.swap-clickable {
@@ -1912,18 +1916,24 @@ body.is-login {
 
 .court-player-pts {
   font-size: 11px;
-  opacity: 0.9;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.62);
+}
+
+.court-player-row.swap-selected .court-player-pts {
+  color: var(--rg-green-dark);
+  opacity: 0.78;
 }
 
 .court-team-total {
   margin-top: 6px;
   padding-top: 5px;
-  border-top: 1px solid rgba(255, 255, 255, 0.25);
+  border-top: 1px solid rgba(255, 255, 255, 0.16);
   font-size: 11px;
-  font-weight: 600;
-  color: rgba(255, 255, 255, 0.94);
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.56);
   display: flex;
-  justify-content: space-between;
+  justify-content: flex-end;
 }
 
 .court-vs {

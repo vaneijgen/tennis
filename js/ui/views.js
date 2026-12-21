@@ -168,14 +168,14 @@ export function renderCourtCard(m, playersMap, ui, isSwapMode = false) {
     if (isSwapMode) {
       return `
         <button type="button" class="court-player-row swap-clickable ${selected ? 'swap-selected' : ''}" data-swap-player="${escapeHtml(p.id)}" data-swap-round="${m.roundNumber}">
-          <span>${escapeHtml(p.shortName)}</span>
+          <span class="court-player-name">${escapeHtml(p.shortName)}</span>
           <span class="court-player-pts">${p.points}</span>
         </button>
       `;
     }
     return `
       <button type="button" class="court-player-row court-player-link" data-open-player="${escapeHtml(p.id)}" aria-label="Bekijk profiel van ${escapeHtml(p.name)}">
-        <span>${escapeHtml(p.shortName)}</span>
+        <span class="court-player-name">${escapeHtml(p.shortName)}</span>
         <span class="court-player-pts">${p.points}</span>
       </button>
     `;
@@ -198,7 +198,6 @@ export function renderCourtCard(m, playersMap, ui, isSwapMode = false) {
           <div class="court-team ${aWon ? 'winner' : ''}">
             ${teamA.map(renderPlayerRow).join('')}
             <div class="court-team-total">
-              <span>${isSingles ? 'Speler A' : 'Duo A'}</span>
               <span>${m.teamARating} ptn</span>
             </div>
           </div>
@@ -216,7 +215,6 @@ export function renderCourtCard(m, playersMap, ui, isSwapMode = false) {
           <div class="court-team ${bWon ? 'winner' : ''}">
             ${teamB.map(renderPlayerRow).join('')}
             <div class="court-team-total">
-              <span>${isSingles ? 'Speler B' : 'Duo B'}</span>
               <span>${m.teamBRating} ptn</span>
             </div>
           </div>
