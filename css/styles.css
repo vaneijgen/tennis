@@ -355,14 +355,21 @@ svg.icon {
   white-space: nowrap;
 }
 
-.fab-enkel:hover {
-  transform: translateY(-2px) rotate(6deg);
-  box-shadow: 0 6px 0 var(--rg-green-dark), 0 11px 20px rgba(10, 56, 42, 0.24);
+@media (hover: hover) {
+  .fab-enkel:hover {
+    transform: translateY(-2px) rotate(6deg);
+    box-shadow: 0 6px 0 var(--rg-green-dark), 0 11px 20px rgba(10, 56, 42, 0.24);
+  }
 }
 
 .fab-enkel:active {
   transform: translateY(2px) scale(0.95);
   box-shadow: 0 2px 0 var(--rg-green-dark), 0 4px 10px rgba(10, 56, 42, 0.18);
+}
+
+.fab-enkel:focus-visible {
+  outline: 2px solid var(--rg-gold);
+  outline-offset: 4px;
 }
 
 .fab-enkel[hidden],
@@ -3713,7 +3720,23 @@ details.breakdown-details summary::-webkit-details-marker {
 }
 
 .modal-casual .form-field input[type="date"] {
-  display: block;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.modal-casual .form-field input[type="date"]::-webkit-date-and-time-value {
+  text-align: center;
+  margin: 0 auto;
+  min-height: 1.25em;
+}
+
+.modal-casual .form-field input[type="date"]::-webkit-datetime-edit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
 }
 
 .modal-casual .score-teams-header {

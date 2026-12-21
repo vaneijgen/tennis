@@ -847,13 +847,13 @@ export function renderModal(ui) {
             <div class="form-field">
               <label for="casual-player-a">Speler A</label>
               <select id="casual-player-a">
-                ${players.map((p) => `<option value="${escapeHtml(p.id)}" ${p.id === playerAId ? 'selected' : ''}>${escapeHtml(p.name)}${p.isReplacement ? ' (gast)' : ''}</option>`).join('')}
+                ${players.map((p) => `<option value="${escapeHtml(p.id)}" ${p.id === playerAId ? 'selected' : ''}>${escapeHtml(p.shortName || String(p.name || '').split(' ')[0])}${p.isReplacement ? ' (gast)' : ''}</option>`).join('')}
               </select>
             </div>
             <div class="form-field">
               <label for="casual-player-b">Speler B</label>
               <select id="casual-player-b">
-                ${players.map((p) => `<option value="${escapeHtml(p.id)}" ${p.id === playerBId ? 'selected' : ''}>${escapeHtml(p.name)}${p.isReplacement ? ' (gast)' : ''}</option>`).join('')}
+                ${players.map((p) => `<option value="${escapeHtml(p.id)}" ${p.id === playerBId ? 'selected' : ''}>${escapeHtml(p.shortName || String(p.name || '').split(' ')[0])}${p.isReplacement ? ' (gast)' : ''}</option>`).join('')}
               </select>
             </div>
           </div>

@@ -1561,8 +1561,16 @@ function bindAppEvents({ bindMain = true, bindModal = true } = {}) {
   });
 
   // Modal close & actions
-  const closeActiveModal = () => {
+  const closeActiveModal = (opts = {}) => {
     ui.modal = null;
+    if (opts?.fromSwipe) {
+      ui.lastModalTriggerSelector = null;
+      render();
+      if (document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur();
+      }
+      return;
+    }
     render();
     restoreFocusAfterModal();
   };

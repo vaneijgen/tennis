@@ -110,7 +110,7 @@ export function attachModalSwipeClose(modalEl, backdropEl, onClose) {
       modalEl.style.transform = 'translateY(100%)';
       backdropEl.style.opacity = '0';
       setTimeout(() => {
-        onClose();
+        onClose({ fromSwipe: true });
       }, 180);
     } else {
       modalEl.style.transition = 'transform 0.18s cubic-bezier(0.22, 1, 0.36, 1)';
