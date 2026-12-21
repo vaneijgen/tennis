@@ -751,10 +751,10 @@ body.has-modal .fab-enkel {
 }
 
 .rsvp-btn-cancel.is-inline {
-  height: 28px;
-  padding: 0 10px;
+  height: 26px;
+  padding: 0 9px;
   font-size: 11.5px;
-  margin-right: 8px;
+  margin-right: 6px;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -1406,7 +1406,7 @@ body.is-login {
 .presence-toggle-row {
   display: flex;
   align-items: center;
-  border-radius: var(--radius);
+  border-radius: 10px;
   border: 1px solid var(--rg-line);
   background: var(--rg-surface);
   transition: border-color 0.14s ease, background 0.14s ease;
@@ -1428,12 +1428,14 @@ body.is-login {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 10px 12px;
-  border-radius: var(--radius);
+  gap: 6px;
+  padding: 7px 8px 7px 10px;
+  min-height: 38px;
+  border-radius: 10px;
   background: transparent;
   color: var(--rg-ink);
-  font-size: 13px;
+  font-size: 12.5px;
+  line-height: 1.2;
   text-align: left;
 }
 
@@ -1452,10 +1454,23 @@ body.is-login {
 .presence-toggle-summary {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  flex-wrap: wrap;
+  gap: 5px;
+  flex-wrap: nowrap;
+  white-space: nowrap;
   color: var(--rg-muted);
   min-width: 0;
+}
+
+.presence-toggle-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.presence-toggle-count {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
 }
 
 .presence-toggle-summary strong {
@@ -1465,15 +1480,17 @@ body.is-login {
 
 .presence-toggle-sep {
   opacity: 0.55;
+  flex-shrink: 0;
 }
 
 .presence-toggle-action {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  font-size: 12px;
+  gap: 3px;
+  font-size: 11.5px;
   font-weight: 700;
   color: var(--rg-green);
+  white-space: nowrap;
   flex-shrink: 0;
 }
 
@@ -1485,8 +1502,8 @@ body.is-login {
 }
 
 .presence-toggle-chevron svg.icon {
-  width: 15px;
-  height: 15px;
+  width: 14px;
+  height: 14px;
 }
 
 .presence-toggle-bar[aria-expanded="true"] .presence-toggle-chevron {

@@ -503,11 +503,11 @@ export function renderWoensdagTab(ui) {
               <span class="presence-toggle-summary">
                 ${myStatus === 'yes'
                   ? `<span class="rsvp-confirmed-icon is-mini" aria-hidden="true">${ICONS.check}</span>
-                     <span><strong>Aanwezig doorgegeven</strong></span>`
+                     <span class="presence-toggle-label"><strong>Aanwezigheden</strong></span>`
                   : `<span class="attendance-dot ${myStatusDotClass}" aria-hidden="true"></span>
-                     <span>Jij: <strong>${myStatusLabel}</strong></span>`}
+                     <span class="presence-toggle-label">Jij: <strong>${myStatusLabel}</strong></span>`}
                 <span class="presence-toggle-sep" aria-hidden="true">·</span>
-                <span><strong>${attendingCount}/8</strong></span>
+                <span class="presence-toggle-count"><strong>${attendingCount}/8</strong></span>
               </span>
               <span class="presence-toggle-action">
                 <span>${presenceExpanded ? 'Verberg' : 'Deelname'}</span>

@@ -675,7 +675,7 @@ test('Alle 6 modals renderen schoon en escapen vijandige payloads', () => {
 
   // Ook als de loting al gedaan is en het blok ingeklapt staat, is "Toch niet" met 1 tik bereikbaar
   const draftedConfirmedHtml = renderWoensdagTab(ui);
-  assert.match(draftedConfirmedHtml, /Aanwezig doorgegeven/);
+  assert.match(draftedConfirmedHtml, /Aanwezigheden/);
   assert.match(draftedConfirmedHtml, /data-my-rsvp="no"[^>]*>\s*Toch niet\s*</);
 });
 
