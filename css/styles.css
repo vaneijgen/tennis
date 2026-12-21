@@ -1934,18 +1934,23 @@ body.is-busy .player-chip {
 .modal-actions { display: flex; gap: 8px; }
 
 .settings-profile-box { display: flex; align-items: center; justify-content: space-between; padding: 12px; background: var(--rg-bg); border-radius: 10px; margin-bottom: 16px; }
-.settings-section { border-top: 1px solid var(--rg-line); padding-top: 14px; margin-bottom: 14px; }
+.settings-section { border-top: 1px solid var(--rg-line); padding-top: 12px; margin-bottom: 12px; }
 .settings-section-sm { border-top: 1px solid var(--rg-line); padding-top: 12px; margin-bottom: 12px; }
 .settings-footer { border-top: 1px solid var(--rg-line); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
-.inline-input { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--rg-line); background: var(--rg-surface); color: var(--rg-ink); }
-.pts-input-wide { width: 80px; }
-.pts-input { width: 54px; padding: 5px; border-radius: 6px; border: 1px solid var(--rg-line); text-align: center; background: var(--rg-surface); color: var(--rg-ink); }
-.admin-player-list { display: flex; flex-direction: column; gap: 8px; }
+.settings-add-guest-grid { display: grid; grid-template-columns: minmax(0, 1fr) 78px; gap: 8px; align-items: center; }
+.settings-add-guest-btn { grid-column: 1 / -1; width: 100%; justify-content: center; }
+.inline-input { width: 100%; min-width: 0; font-size: 13px; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--rg-line); background: var(--rg-surface); color: var(--rg-ink); }
+.pts-input-wide { width: 100%; text-align: center; }
+.pts-input { width: 46px; font-size: 12.5px; font-weight: 600; padding: 4px 3px; border-radius: 6px; border: 1px solid var(--rg-line); text-align: center; background: var(--rg-surface); color: var(--rg-ink); flex-shrink: 0; }
+.btn-xs { padding: 4px 7px; font-size: 11px; font-weight: 600; border-radius: 6px; line-height: 1.2; white-space: nowrap; }
+.admin-player-list { display: flex; flex-direction: column; gap: 6px; }
 .theme-toggle { display: grid; grid-template-columns: repeat(3, 1fr); width: 100%; background: var(--rg-bg); border: 1px solid var(--rg-line); border-radius: 10px; padding: 3px; gap: 3px; }
 .theme-btn { padding: 8px 10px; border-radius: 7px; font-size: 12.5px; font-weight: 700; color: var(--rg-muted); text-align: center; transition: background 0.12s, color 0.12s; }
 .theme-btn.active { background: var(--rg-green); color: #fff; }
-.admin-player-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 13px; }
+.admin-player-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12.5px; min-width: 0; }
 .admin-player-name { font-weight: 600; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.admin-player-actions { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; }
+.admin-delete-btn { padding: 3px 5px; font-size: 12px; }
 .privacy-note { font-size: 11px; margin: 4px 0 0; }
 
 /* Theme tokens: supports explicit data-theme="light|dark" OR OS default (system) */
@@ -2878,13 +2883,9 @@ details.breakdown-details summary::-webkit-details-marker {
 }
 
 @media (max-width: 900px), (pointer: coarse) {
-  :root[data-lock-zoom="true"] input,
-  :root[data-lock-zoom="true"] select,
-  :root[data-lock-zoom="true"] textarea,
   :root[data-lock-zoom="true"] .form-field input,
   :root[data-lock-zoom="true"] .form-field select,
-  :root[data-lock-zoom="true"] .inline-input,
-  :root[data-lock-zoom="true"] .pts-input {
+  :root[data-lock-zoom="true"] textarea {
     font-size: 16px;
   }
 }

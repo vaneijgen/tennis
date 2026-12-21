@@ -466,7 +466,7 @@ export function renderModal(ui) {
 
     return `
       <div class="modal-backdrop" id="modal-backdrop">
-        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title-settings">
+        <div class="modal modal-settings" role="dialog" aria-modal="true" aria-labelledby="modal-title-settings">
           <div class="card-header modal-header-sticky">
             <h2 class="card-title" id="modal-title-settings">Profiel & beheer</h2>
             <button class="btn btn-outline btn-sm" id="btn-close-modal">Sluiten</button>
@@ -485,10 +485,10 @@ export function renderModal(ui) {
 
           <div class="settings-section">
             <div class="section-label mb-8">Gast toevoegen</div>
-            <div class="row-gap-8">
-              <input type="text" id="add-sub-name" maxlength="40" placeholder="Naam gast" aria-label="Naam gast" class="inline-input flex-2" />
+            <div class="settings-add-guest-grid">
+              <input type="text" id="add-sub-name" maxlength="40" placeholder="Naam gast" aria-label="Naam gast" class="inline-input" />
               <input type="number" id="add-sub-pts" min="1" max="100" placeholder="Ptn (10)" aria-label="Punten (optioneel)" class="inline-input pts-input-wide" />
-              <button class="btn btn-green btn-sm" id="btn-add-sub">Toevoegen</button>
+              <button type="button" class="btn btn-green btn-sm settings-add-guest-btn" id="btn-add-sub">Toevoegen</button>
             </div>
           </div>
 
@@ -501,13 +501,15 @@ export function renderModal(ui) {
                   return `
                     <div class="admin-player-row">
                       <span class="admin-player-name">
-                        ${escapeHtml(p.name)}${p.isReplacement ? ' <span class="muted text-xxs">(gast)</span>' : ''}
+                        ${escapeHtml(p.shortName)}${p.isReplacement ? ' <span class="muted text-xxs">(gast)</span>' : ''}
                         <span class="pin-status-dot ${p.hasPin ? 'is-set' : ''}" title="${p.hasPin ? 'PIN ingesteld' : 'Nog geen PIN'}" aria-label="${p.hasPin ? 'PIN ingesteld' : 'Nog geen PIN'}"></span>
                       </span>
-                      ${tsId ? `<a href="https://tennisstats.be/speler/${tsId}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm" title="Bekijk enkel-klassement op tennisstats.be">Enkel ↗</a>` : ''}
-                      <input type="number" value="${p.points}" min="1" max="100" data-edit-pts="${escapeHtml(p.id)}" aria-label="Punten van ${escapeHtml(p.name)}" class="pts-input" />
-                      <button class="btn btn-outline btn-sm" data-reset-pin="${escapeHtml(p.id)}" ${ui.state.mode === 'supabase' ? 'title="PIN-reset verloopt veilig via Supabase SQL Editor"' : ''}>Reset PIN</button>
-                      ${p.isReplacement ? `<button class="btn-ghost" data-delete-guest="${escapeHtml(p.id)}" aria-label="Verwijder gast ${escapeHtml(p.name)}" title="Verwijder gast">✕</button>` : ''}
+                      <div class="admin-player-actions">
+                        ${tsId ? `<a href="https://tennisstats.be/speler/${tsId}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-xs" title="Bekijk enkel-klassement op tennisstats.be">Enkel ↗</a>` : ''}
+                        <input type="number" value="${p.points}" min="1" max="100" data-edit-pts="${escapeHtml(p.id)}" aria-label="Punten van ${escapeHtml(p.name)}" class="pts-input" />
+                        <button type="button" class="btn btn-outline btn-xs" data-reset-pin="${escapeHtml(p.id)}" ${ui.state.mode === 'supabase' ? 'title="PIN-reset verloopt veilig via Supabase SQL Editor"' : ''}>Reset</button>
+                        ${p.isReplacement ? `<button type="button" class="btn-ghost admin-delete-btn" data-delete-guest="${escapeHtml(p.id)}" aria-label="Verwijder gast ${escapeHtml(p.name)}" title="Verwijder gast">✕</button>` : ''}
+                      </div>
                     </div>
                   `;
                 }).join('')}
