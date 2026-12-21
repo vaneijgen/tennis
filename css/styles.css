@@ -275,6 +275,17 @@ svg.icon {
   pointer-events: none;
 }
 
+.modal-backdrop.modal-backdrop--top {
+  align-items: flex-start;
+  padding-top: calc(68px + env(safe-area-inset-top, 0px));
+}
+
+.modal-notifications {
+  padding: 16px;
+  border-radius: 14px;
+  box-shadow: 0 12px 32px rgba(15, 42, 33, 0.24);
+}
+
 .notif-list {
   display: flex;
   flex-direction: column;
@@ -3133,12 +3144,27 @@ details.breakdown-details summary::-webkit-details-marker {
   }
 }
 
+@keyframes modalDropDown {
+  from {
+    opacity: 0;
+    transform: translateY(-16px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 .modal-backdrop.is-entering {
   animation: modalFadeIn 0.16s ease-out;
 }
 
 .modal.is-entering {
   animation: modalSheetUp 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.modal-notifications.is-entering {
+  animation: modalDropDown 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* ============================================================

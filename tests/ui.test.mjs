@@ -788,6 +788,8 @@ test('Losse enkel tussen vaste spelers toont bevestigingsverzoek aan tegenstande
     currentUserId: 'reg-2',
     modal: { type: 'notifications', payload: {} },
   });
+  assert.match(opponentNotifs, /modal-backdrop--top/);
+  assert.match(opponentNotifs, /modal-notifications/);
   assert.match(opponentNotifs, /1 te bevestigen/);
   assert.match(opponentNotifs, /Tom vs Bart/);
   assert.match(opponentNotifs, /data-confirm-casual="cm-pend"/);

@@ -1853,11 +1853,14 @@ function bindAppEvents({ bindMain = true, bindModal = true } = {}) {
       closeModalWithOptionalGenie();
     }
   });
-  attachModalSwipeClose(
-    document.querySelector('.modal'),
-    document.getElementById('modal-backdrop'),
-    closeActiveModal
-  );
+  const activeModalEl = document.querySelector('.modal');
+  if (activeModalEl && !activeModalEl.classList.contains('modal-notifications')) {
+    attachModalSwipeClose(
+      activeModalEl,
+      document.getElementById('modal-backdrop'),
+      closeActiveModal
+    );
+  }
 
   document.querySelectorAll('[data-select-set]').forEach((el) => {
     bindOnce(el, 'click', (e) => {

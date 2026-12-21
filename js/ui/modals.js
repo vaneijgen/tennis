@@ -1053,8 +1053,8 @@ export function renderModal(ui) {
       canUserConfirmCasualMatch(cm, user?.id)
     );
     return `
-      <div class="modal-backdrop" id="modal-backdrop">
-        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title-notifications">
+      <div class="modal-backdrop modal-backdrop--top" id="modal-backdrop">
+        <div class="modal modal-notifications" role="dialog" aria-modal="true" aria-labelledby="modal-title-notifications">
           <div class="guest-modal-header">
             <h2 class="card-title" id="modal-title-notifications">Meldingen</h2>
             ${pending.length > 0 ? `<span class="muted text-xs">${pending.length} te bevestigen</span>` : ''}
