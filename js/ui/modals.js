@@ -33,6 +33,86 @@ import {
 
 const DEFAULT_PLAYERS_BY_ID = new Map(DEFAULT_PLAYERS.map((p) => [p.id, p]));
 
+export function renderSetEditor({ sets, activeSetIdx = 0, nameA, nameB, attrPrefix = '' }) {
+  const safeSets = Array.isArray(sets) && sets.length > 0 ? sets : [{ a: 6, b: 4 }];
+  const activeIdx = Math.min(activeSetIdx, safeSets.length - 1);
+  const previewSets = safeSets.filter((s, idx) => idx === 0 || s.a > 0 || s.b > 0);
+  const preview = evaluateMatchScore({ sets: previewSets });
+  const outcomeLabel = preview.aWon
+    ? `Winnaar: ${nameA}`
+    : preview.bWon
+      ? `Winnaar: ${nameB}`
+      : 'Gelijkspel';
+  const p = attrPrefix ? `${attrPrefix}-` : '';
+
+  return `
+    <div class="score-teams-header">
+      <span class="text-green">${escapeHtml(nameA)}</span>
+      <span class="muted">vs</span>
+      <span class="text-clay text-right">${escapeHtml(nameB)}</span>
+    </div>
+
+    <div class="set-editor-list">
+      ${safeSets.map((s, idx) => {
+        const done = isCompletedSet(s.a, s.b);
+        const isActive = idx === activeIdx;
+        return `
+          <div class="set-editor-row ${isActive ? 'active' : ''}" data-${p}select-set="${idx}">
+            <div class="set-editor-top">
+              <div class="row-gap-6">
+                <strong class="text-sm">Set ${idx + 1}</strong>
+                ${done
+                  ? `<span class="tag tag-green tag-mini">Afgewerkt</span>`
+                  : s.a + s.b > 0
+                    ? `<span class="tag tag-neutral tag-mini">Onafgewerkt</span>`
+                    : ''}
+              </div>
+              ${idx > 0 ? `<button type="button" class="btn-ghost btn-remove-set" data-${p}remove-set="${idx}" aria-label="Verwijder set ${idx + 1}">✕</button>` : ''}
+            </div>
+            <div class="score-stepper-grid compact">
+              <div class="stepper-box compact">
+                <div class="stepper-controls compact">
+                  <button type="button" class="stepper-btn" data-${p}step-score="a" data-set-idx="${idx}" data-delta="-1" aria-label="Set ${idx + 1} score A verlagen">−</button>
+                  <span class="stepper-val">${s.a}</span>
+                  <button type="button" class="stepper-btn" data-${p}step-score="a" data-set-idx="${idx}" data-delta="1" aria-label="Set ${idx + 1} score A verhogen">+</button>
+                </div>
+              </div>
+              <div class="muted fw-700">–</div>
+              <div class="stepper-box compact">
+                <div class="stepper-controls compact">
+                  <button type="button" class="stepper-btn" data-${p}step-score="b" data-set-idx="${idx}" data-delta="-1" aria-label="Set ${idx + 1} score B verlagen">−</button>
+                  <span class="stepper-val">${s.b}</span>
+                  <button type="button" class="stepper-btn" data-${p}step-score="b" data-set-idx="${idx}" data-delta="1" aria-label="Set ${idx + 1} score B verhogen">+</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('')}
+    </div>
+
+    <div class="muted preset-caption">
+      Snelle score voor Set ${activeIdx + 1}
+    </div>
+    <div class="preset-row mt-6" aria-label="Snelle scores">
+      ${[[6, 4], [6, 3], [6, 2], [6, 0], [7, 5], [7, 6], [4, 6], [3, 6]].map(([a, b]) => `
+        <button type="button" class="preset-btn" data-${p}preset-score="${a}-${b}">${a}–${b}</button>
+      `).join('')}
+    </div>
+
+    ${safeSets.length < 3 ? `
+      <button type="button" class="btn btn-outline btn-sm btn-block mt-10" id="btn-${p}add-set">
+        + Set ${safeSets.length + 1} toevoegen (optioneel)
+      </button>
+    ` : ''}
+
+    <div class="score-summary-bar">
+      <div><strong>${escapeHtml(formatMatchScore({ sets: previewSets }, ', '))}</strong> · ${preview.gamesA}–${preview.gamesB} games · ${preview.setsWonA}–${preview.setsWonB} sets</div>
+      <div class="score-outcome">${escapeHtml(outcomeLabel)}</div>
+    </div>
+  `;
+}
+
 export function renderModal(ui) {
   if (!ui?.modal) return '';
   const playersMap = getPlayersMap(ui.state);
@@ -43,15 +123,6 @@ export function renderModal(ui) {
     if (!m) return '';
     const namesA = m.teamAIds.map((id) => playersMap.get(id)?.shortName).join(' & ');
     const namesB = m.teamBIds.map((id) => playersMap.get(id)?.shortName).join(' & ');
-    const sets = payload.sets || [{ a: 6, b: 4 }];
-    const activeIdx = Math.min(payload.activeSetIdx ?? 0, sets.length - 1);
-    const previewSets = sets.filter((s, idx) => idx === 0 || s.a > 0 || s.b > 0);
-    const preview = evaluateMatchScore({ sets: previewSets });
-    const outcomeLabel = preview.aWon
-      ? `Winnaar: ${namesA}`
-      : preview.bWon
-        ? `Winnaar: ${namesB}`
-        : 'Gelijkspel';
 
     return `
       <div class="modal-backdrop" id="modal-backdrop">
@@ -59,70 +130,12 @@ export function renderModal(ui) {
           <div class="section-label">Court ${m.courtNumber}</div>
           <h2 class="card-title mt-2" id="modal-title-score">Uitslag invullen</h2>
 
-          <div class="score-teams-header">
-            <span class="text-green">${escapeHtml(namesA)}</span>
-            <span class="muted">vs</span>
-            <span class="text-clay text-right">${escapeHtml(namesB)}</span>
-          </div>
-
-          <div class="set-editor-list">
-            ${sets.map((s, idx) => {
-              const done = isCompletedSet(s.a, s.b);
-              const isActive = idx === activeIdx;
-              return `
-                <div class="set-editor-row ${isActive ? 'active' : ''}" data-select-set="${idx}">
-                  <div class="set-editor-top">
-                    <div class="row-gap-6">
-                      <strong class="text-sm">Set ${idx + 1}</strong>
-                      ${done
-                        ? `<span class="tag tag-green tag-mini">Afgewerkt</span>`
-                        : s.a + s.b > 0
-                          ? `<span class="tag tag-neutral tag-mini">Onafgewerkt</span>`
-                          : ''}
-                    </div>
-                    ${idx > 0 ? `<button class="btn-ghost btn-remove-set" data-remove-set="${idx}" aria-label="Verwijder set ${idx + 1}">✕</button>` : ''}
-                  </div>
-                  <div class="score-stepper-grid compact">
-                    <div class="stepper-box compact">
-                      <div class="stepper-controls compact">
-                        <button class="stepper-btn" data-step-score="a" data-set-idx="${idx}" data-delta="-1" aria-label="Set ${idx + 1} score A verlagen">−</button>
-                        <span class="stepper-val">${s.a}</span>
-                        <button class="stepper-btn" data-step-score="a" data-set-idx="${idx}" data-delta="1" aria-label="Set ${idx + 1} score A verhogen">+</button>
-                      </div>
-                    </div>
-                    <div class="muted fw-700">–</div>
-                    <div class="stepper-box compact">
-                      <div class="stepper-controls compact">
-                        <button class="stepper-btn" data-step-score="b" data-set-idx="${idx}" data-delta="-1" aria-label="Set ${idx + 1} score B verlagen">−</button>
-                        <span class="stepper-val">${s.b}</span>
-                        <button class="stepper-btn" data-step-score="b" data-set-idx="${idx}" data-delta="1" aria-label="Set ${idx + 1} score B verhogen">+</button>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              `;
-            }).join('')}
-          </div>
-
-          <div class="muted preset-caption">
-            Snelle score voor Set ${activeIdx + 1}
-          </div>
-          <div class="preset-row mt-6" aria-label="Snelle scores">
-            ${[[6, 4], [6, 3], [6, 2], [6, 0], [7, 5], [7, 6], [4, 6], [3, 6]].map(([a, b]) => `
-              <button class="preset-btn" data-preset-score="${a}-${b}">${a}–${b}</button>
-            `).join('')}
-          </div>
-
-          ${sets.length < 3 ? `
-            <button class="btn btn-outline btn-sm btn-block mt-10" id="btn-add-set">
-              + Set ${sets.length + 1} toevoegen (optioneel)
-            </button>
-          ` : ''}
-
-          <div class="score-summary-bar">
-            <div><strong>${formatMatchScore({ sets: previewSets }, ', ')}</strong> · ${preview.gamesA}–${preview.gamesB} games · ${preview.setsWonA}–${preview.setsWonB} sets</div>
-            <div class="score-outcome">${escapeHtml(outcomeLabel)}</div>
-          </div>
+          ${renderSetEditor({
+            sets: payload.sets,
+            activeSetIdx: payload.activeSetIdx ?? 0,
+            nameA: namesA,
+            nameB: namesB,
+          })}
 
           <div class="modal-actions mt-12">
             <button class="btn btn-outline flex-1" id="btn-close-modal">Annuleer</button>
@@ -807,19 +820,8 @@ export function renderModal(ui) {
       players.find((p) => p.id !== playerAId)?.id ||
       '';
     const dateVal = parseISODate(payload?.playedAt) ? payload.playedAt : formatLocalISO();
-    const sets = Array.isArray(payload?.sets) && payload.sets.length > 0
-      ? payload.sets
-      : [{ a: 6, b: 4 }];
-    const activeIdx = Math.min(payload?.activeSetIdx ?? sets.length - 1, sets.length - 1);
     const nameA = playersMap.get(playerAId)?.shortName || 'Speler A';
     const nameB = playersMap.get(playerBId)?.shortName || 'Speler B';
-    const previewSets = sets.filter((s, idx) => idx === 0 || s.a > 0 || s.b > 0);
-    const preview = evaluateMatchScore({ sets: previewSets });
-    const outcomeLabel = preview.aWon
-      ? `Winnaar: ${nameA}`
-      : preview.bWon
-        ? `Winnaar: ${nameB}`
-        : 'Gelijkspel';
 
     return `
       <div class="modal-backdrop" id="modal-backdrop">
@@ -852,70 +854,13 @@ export function renderModal(ui) {
             <input type="date" id="casual-date-input" value="${escapeHtml(dateVal)}" />
           </div>
 
-          <div class="score-teams-header">
-            <span class="text-green">${escapeHtml(nameA)}</span>
-            <span class="muted">vs</span>
-            <span class="text-clay text-right">${escapeHtml(nameB)}</span>
-          </div>
-
-          <div class="set-editor-list">
-            ${sets.map((s, idx) => {
-              const done = isCompletedSet(s.a, s.b);
-              const isActive = idx === activeIdx;
-              return `
-                <div class="set-editor-row ${isActive ? 'active' : ''}" data-casual-select-set="${idx}">
-                  <div class="set-editor-top">
-                    <div class="row-gap-6">
-                      <strong class="text-sm">Set ${idx + 1}</strong>
-                      ${done
-                        ? `<span class="tag tag-green tag-mini">Afgewerkt</span>`
-                        : s.a + s.b > 0
-                          ? `<span class="tag tag-neutral tag-mini">Onafgewerkt</span>`
-                          : ''}
-                    </div>
-                    ${idx > 0 ? `<button type="button" class="btn-ghost btn-remove-set" data-casual-remove-set="${idx}" aria-label="Verwijder set ${idx + 1}">✕</button>` : ''}
-                  </div>
-                  <div class="score-stepper-grid compact">
-                    <div class="stepper-box compact">
-                      <div class="stepper-controls compact">
-                        <button type="button" class="stepper-btn" data-casual-step-score="a" data-set-idx="${idx}" data-delta="-1" aria-label="Set ${idx + 1} score A verlagen">−</button>
-                        <span class="stepper-val">${s.a}</span>
-                        <button type="button" class="stepper-btn" data-casual-step-score="a" data-set-idx="${idx}" data-delta="1" aria-label="Set ${idx + 1} score A verhogen">+</button>
-                      </div>
-                    </div>
-                    <div class="muted fw-700">–</div>
-                    <div class="stepper-box compact">
-                      <div class="stepper-controls compact">
-                        <button type="button" class="stepper-btn" data-casual-step-score="b" data-set-idx="${idx}" data-delta="-1" aria-label="Set ${idx + 1} score B verlagen">−</button>
-                        <span class="stepper-val">${s.b}</span>
-                        <button type="button" class="stepper-btn" data-casual-step-score="b" data-set-idx="${idx}" data-delta="1" aria-label="Set ${idx + 1} score B verhogen">+</button>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              `;
-            }).join('')}
-          </div>
-
-          <div class="muted preset-caption">
-            Snelle score voor Set ${activeIdx + 1}
-          </div>
-          <div class="preset-row mt-6" aria-label="Snelle scores">
-            ${[[6, 4], [6, 3], [6, 2], [6, 0], [7, 5], [7, 6], [4, 6], [3, 6]].map(([a, b]) => `
-              <button type="button" class="preset-btn" data-casual-preset-score="${a}-${b}">${a}–${b}</button>
-            `).join('')}
-          </div>
-
-          ${sets.length < 3 ? `
-            <button type="button" class="btn btn-outline btn-sm btn-block mt-10" id="btn-casual-add-set">
-              + Set ${sets.length + 1} toevoegen (optioneel)
-            </button>
-          ` : ''}
-
-          <div class="score-summary-bar">
-            <div><strong>${escapeHtml(formatMatchScore({ sets: previewSets }, ', '))}</strong> · ${preview.gamesA}–${preview.gamesB} games · ${preview.setsWonA}–${preview.setsWonB} sets</div>
-            <div class="score-outcome">${escapeHtml(outcomeLabel)}</div>
-          </div>
+          ${renderSetEditor({
+            sets: payload?.sets,
+            activeSetIdx: payload?.activeSetIdx ?? Math.max(0, (payload?.sets?.length || 1) - 1),
+            nameA,
+            nameB,
+            attrPrefix: 'casual',
+          })}
 
           <div class="modal-actions">
             <button type="button" class="btn btn-outline flex-1" id="btn-close-modal-cancel">Annuleer</button>

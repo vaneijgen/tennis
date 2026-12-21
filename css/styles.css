@@ -267,6 +267,48 @@ svg.icon {
   background: rgba(255, 255, 255, 0.18);
 }
 
+.header-quick-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  background: rgba(194, 84, 45, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  padding: 6px 10px;
+  border-radius: 99px;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background 0.14s ease, transform 0.1s ease;
+}
+
+.header-quick-btn:hover {
+  background: var(--rg-clay);
+}
+
+.header-quick-btn:active {
+  transform: scale(0.96);
+}
+
+.header-quick-btn svg.icon {
+  width: 14px;
+  height: 14px;
+  stroke-width: 2.5;
+}
+
+@media (max-width: 365px) {
+  .header-quick-btn {
+    width: 32px;
+    height: 32px;
+    padding: 0;
+  }
+  .header-quick-label {
+    display: none;
+  }
+}
+
 /* Main Content */
 .main-content {
   padding: 16px;

@@ -24,14 +24,27 @@ import {
   swapPlayersInRound,
 } from './shuffler.js';
 import {
+  bindLoginEvents as bindAuthLoginEvents,
+  clearPinLockTimer as clearAuthPinLockTimer,
+  handlePinDigit as handleAuthPinDigit,
+} from './controllers/auth.js';
+import {
+  bindCasualMatchEvents,
+  openNewCasualMatchModal,
+} from './controllers/casualMatches.js';
+import {
+  bindInterclubEvents,
+  loadInterclubMatches,
+} from './controllers/interclub.js';
+import {
   exportStateBackup,
   resetLocalDemoData,
-  setSavedSessionPlayerId,
   store,
   uid,
 } from './store.js';
 import { ICONS, ICONS_FILLED } from './ui/icons.js';
 import { renderModal } from './ui/modals.js';
+import { applyRouteToUi, formatRouteHash, parseRouteHash } from './ui/router.js';
 import {
   cssAttrEscape,
   escapeHtml,
@@ -51,28 +64,6 @@ import {
 
 const THEME_STORAGE_KEY = 'tw_theme_mode';
 const ZOOM_LOCK_STORAGE_KEY = 'tw_lock_zoom';
-const INTERCLUB_STORAGE_KEY = 'tw_interclub_matches_v1';
-
-function loadInterclubMatches() {
-  try {
-    const raw = localStorage.getItem(INTERCLUB_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed)
-      ? parsed.filter((m) => m && typeof m === 'object' && typeof m.id === 'string')
-      : [];
-  } catch {
-    return [];
-  }
-}
-
-function saveInterclubMatches(list) {
-  try {
-    localStorage.setItem(INTERCLUB_STORAGE_KEY, JSON.stringify(list || []));
-  } catch {
-    // negeer opslagfouten in private browsing
-  }
-}
 const VIEWPORT_LOCKED = 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover';
 const VIEWPORT_FREE = 'width=device-width, initial-scale=1.0, viewport-fit=cover';
 
@@ -174,34 +165,46 @@ const ui = {
   isOffline: typeof navigator !== 'undefined' ? !navigator.onLine : false,
 };
 
-function persistPinGuard() {
-  try {
-    localStorage.setItem('tw_pin_fails', String(ui.pinFailedAttempts));
-    localStorage.setItem('tw_pin_lock', String(ui.pinLockedUntil));
-  } catch {
-    // negeer opslagfouten in private browsing
-  }
-}
-
 function clearPinLockTimer() {
-  if (ui.pinLockTimer) {
-    clearInterval(ui.pinLockTimer);
-    ui.pinLockTimer = null;
+  clearAuthPinLockTimer(ui);
+}
+
+function getAuthCtx() {
+  return { ui, render, withAction, reloadData, showToast };
+}
+
+function syncRouteHash(replace = false) {
+  if (typeof window === 'undefined' || !ui.currentUserId) return;
+  const targetHash = formatRouteHash(ui);
+  if (window.location.hash === targetHash) return;
+  try {
+    if (replace) window.history.replaceState(window.history.state, '', targetHash);
+    else window.history.pushState({ route: targetHash }, '', targetHash);
+  } catch {
+    window.location.hash = targetHash;
   }
 }
 
-function startPinLockCountdown() {
-  clearPinLockTimer();
-  ui.pinLockTimer = setInterval(() => {
-    if (Date.now() >= ui.pinLockedUntil) {
-      clearPinLockTimer();
-      ui.pinLockedUntil = 0;
-      ui.pinError = '';
-      persistPinGuard();
+function pushModalHistory() {
+  if (typeof window === 'undefined' || ui.modalHistoryActive) return;
+  try {
+    window.history.pushState({ ...(window.history.state || {}), modal: true }, '', window.location.hash || formatRouteHash(ui));
+    ui.modalHistoryActive = true;
+  } catch {
+    // negeer history-fouten in restricted contexts
+  }
+}
+
+function clearModalHistoryFlag() {
+  if (typeof window === 'undefined' || !ui.modalHistoryActive) return;
+  ui.modalHistoryActive = false;
+  try {
+    if (window.history.state?.modal) {
+      window.history.replaceState({ route: formatRouteHash(ui) }, '', window.location.hash || formatRouteHash(ui));
     }
-    if (!ui.currentUserId && ui.pinPlayerId) render();
-    else clearPinLockTimer();
-  }, 1000);
+  } catch {
+    // negeer history-fouten
+  }
 }
 
 function captureFocusDescriptor() {
@@ -448,6 +451,36 @@ async function init() {
       .catch(() => {});
   }
 
+  const initialRoute = typeof window !== 'undefined' ? parseRouteHash(window.location.hash) : null;
+  if (initialRoute) applyRouteToUi(ui, initialRoute);
+
+  window.addEventListener('popstate', () => {
+    if (ui.modal) {
+      ui.modalHistoryActive = false;
+      ui.modal = null;
+      render();
+      restoreFocusAfterModal();
+      return;
+    }
+    if (!ui.currentUserId) return;
+    const route = parseRouteHash(window.location.hash);
+    if (route && applyRouteToUi(ui, route)) {
+      ui.swapRoundNumber = null;
+      ui.swapFirstPlayerId = null;
+      render({ scrollTop: true, scrollBehavior: 'instant' });
+    }
+  });
+
+  window.addEventListener('hashchange', () => {
+    if (!ui.currentUserId) return;
+    const route = parseRouteHash(window.location.hash);
+    if (route && applyRouteToUi(ui, route)) {
+      ui.swapRoundNumber = null;
+      ui.swapFirstPlayerId = null;
+      render({ scrollTop: true, scrollBehavior: 'instant' });
+    }
+  });
+
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Tab' && ui.modal) {
       const dialog = document.querySelector('.modal');
@@ -491,7 +524,7 @@ async function init() {
 
     if (!ui.currentUserId && ui.pinPlayerId) {
       if (/^[0-9]$/.test(e.key)) {
-        handlePinDigit(e.key);
+        handleAuthPinDigit(e.key, getAuthCtx());
       } else if (e.key === 'Backspace') {
         ui.pinBuffer = ui.pinBuffer.slice(0, -1);
         ui.pinError = '';
@@ -654,6 +687,7 @@ function bindShellEvents() {
       ui.activeTab = nextTab;
       ui.swapRoundNumber = null;
       ui.swapFirstPlayerId = null;
+      syncRouteHash(false);
       render({ scrollTop: true, scrollBehavior: 'instant' });
     });
   });
@@ -663,10 +697,15 @@ function bindShellEvents() {
     ui.modal = null;
     ui.swapRoundNumber = null;
     ui.swapFirstPlayerId = null;
+    syncRouteHash(false);
     render({ scrollTop: true });
   });
 
   document.getElementById('btn-sync')?.addEventListener('click', () => reloadData(false));
+
+  document.getElementById('btn-quick-casual-match')?.addEventListener('click', () => {
+    openNewCasualMatchModal({ ui, render, captureFocusDescriptor });
+  });
 
   document.getElementById('btn-open-settings')?.addEventListener('click', () => {
     ui.modal = { type: 'settings', payload: {} };
@@ -709,6 +748,11 @@ function render({ scrollTop = false, scrollBehavior = 'smooth' } = {}) {
   const hasModal = Boolean(ui.modal);
   const currentModalType = ui.modal?.type || null;
   const shouldAnimateModal = Boolean(currentModalType && currentModalType !== lastRenderedModalType);
+  if (hasModal && !lastRenderedModalType && ui.currentUserId) {
+    pushModalHistory();
+  } else if (!hasModal && lastRenderedModalType) {
+    clearModalHistoryFlag();
+  }
   lastRenderedModalType = currentModalType;
 
   const shouldAnimateTab = Boolean(
@@ -757,7 +801,7 @@ function render({ scrollTop = false, scrollBehavior = 'smooth' } = {}) {
     lastShellNavTab = null;
     lastShellMode = null;
     root.innerHTML = renderLoginScreen(ui);
-    bindLoginEvents();
+    bindAuthLoginEvents(getAuthCtx());
     if (focusSelector) document.querySelector(focusSelector)?.focus({ preventScroll: true });
     return;
   }
@@ -785,6 +829,10 @@ function render({ scrollTop = false, scrollBehavior = 'smooth' } = {}) {
               </div>
             </button>
             <div class="header-actions">
+              <button type="button" class="header-quick-btn" id="btn-quick-casual-match" aria-label="Losse enkel toevoegen" title="Losse enkel toevoegen">
+                ${ICONS.plus}
+                <span class="header-quick-label">Enkel</span>
+              </button>
               ${ui.state.mode === 'supabase' ? `
                 <button type="button" class="icon-btn icon-btn-plain ${ui.syncing ? 'is-syncing' : ''}" id="btn-sync" aria-label="Vernieuwen" title="Vernieuwen" ${ui.syncing ? 'disabled' : ''}>${ICONS.refresh}</button>
               ` : ''}
@@ -877,114 +925,6 @@ function render({ scrollTop = false, scrollBehavior = 'smooth' } = {}) {
   if ((mainChanged || modalChanged) && focusSelector && !scrollTop) {
     document.querySelector(focusSelector)?.focus({ preventScroll: true });
   }
-}
-
-// ============================================================
-// PIN Auth Handlers
-// ============================================================
-async function handlePinDigit(digit) {
-  if (Date.now() < ui.pinLockedUntil) return;
-  if (ui.pinBuffer.length >= 4) return;
-  ui.pinBuffer += digit;
-  ui.pinError = '';
-  render();
-
-  if (ui.pinBuffer.length === 4) {
-    const player = getPlayersMap(ui.state).get(ui.pinPlayerId);
-    const entered = ui.pinBuffer;
-
-    if (!player.hasPin) {
-      if (!ui.pinSetupFirst) {
-        ui.pinSetupFirst = entered;
-        ui.pinBuffer = '';
-        render();
-        return;
-      }
-      if (ui.pinSetupFirst !== entered) {
-        ui.pinSetupFirst = null;
-        ui.pinBuffer = '';
-        ui.pinError = 'Pincodes kwamen niet overeen. Probeer opnieuw.';
-        render();
-        return;
-      }
-      await withAction(async () => {
-        await store.setPlayerPin(ui.state, player.id, entered);
-        if (ui.state.mode === 'local') setSavedSessionPlayerId(player.id);
-        ui.currentUserId = player.id;
-        ui.pinPlayerId = null;
-        ui.pinBuffer = '';
-        ui.pinSetupFirst = null;
-        ui.pinFailedAttempts = 0;
-        ui.pinLockedUntil = 0;
-        persistPinGuard();
-        clearPinLockTimer();
-        await reloadData(true, true);
-        showToast(`Welkom ${player.shortName}.`);
-      });
-      return;
-    }
-
-    await withAction(async () => {
-      const ok = await store.verifyPlayerPin(ui.state, player.id, entered);
-      if (ok) {
-        if (ui.state.mode === 'local') setSavedSessionPlayerId(player.id);
-        ui.currentUserId = player.id;
-        ui.pinPlayerId = null;
-        ui.pinBuffer = '';
-        ui.pinFailedAttempts = 0;
-        ui.pinLockedUntil = 0;
-        persistPinGuard();
-        clearPinLockTimer();
-        await reloadData(true, true);
-      } else {
-        ui.pinBuffer = '';
-        ui.pinFailedAttempts += 1;
-        if (ui.pinFailedAttempts >= 5) {
-          ui.pinLockedUntil = Date.now() + 30000;
-          ui.pinFailedAttempts = 0;
-          startPinLockCountdown();
-        }
-        persistPinGuard();
-        ui.pinError = 'Verkeerde pincode.';
-        render();
-      }
-    });
-  }
-}
-
-function bindLoginEvents() {
-  document.getElementById('btn-toggle-login-guests')?.addEventListener('click', () => {
-    ui.loginGuestsOpen = !ui.loginGuestsOpen;
-    render();
-  });
-
-  document.querySelectorAll('[data-login-player]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      ui.pinPlayerId = btn.dataset.loginPlayer;
-      ui.pinBuffer = '';
-      ui.pinSetupFirst = null;
-      ui.pinError = '';
-      render();
-    });
-  });
-
-  document.getElementById('btn-pin-back')?.addEventListener('click', () => {
-    ui.pinPlayerId = null;
-    ui.pinBuffer = '';
-    ui.pinSetupFirst = null;
-    ui.pinError = '';
-    render();
-  });
-
-  document.getElementById('btn-pin-del')?.addEventListener('click', () => {
-    ui.pinBuffer = ui.pinBuffer.slice(0, -1);
-    ui.pinError = '';
-    render();
-  });
-
-  document.querySelectorAll('[data-pin-digit]').forEach((btn) => {
-    btn.addEventListener('click', () => handlePinDigit(btn.dataset.pinDigit));
-  });
 }
 
 // ============================================================
@@ -1266,12 +1206,15 @@ function bindAppEvents({ bindMain = true, bindModal = true } = {}) {
   function switchSubTab(group, nextKey, { focus = false } = {}) {
     if (group === 'fantasy' && ui.fantasySubTab !== nextKey) {
       ui.fantasySubTab = nextKey;
+      syncRouteHash(false);
       render();
     } else if (group === 'competitie' && ui.competitieSubTab !== nextKey) {
       ui.competitieSubTab = nextKey;
+      syncRouteHash(false);
       render();
     } else if (group === 'stats' && ui.statsSubTab !== nextKey) {
       ui.statsSubTab = nextKey;
+      syncRouteHash(false);
       render();
     }
     if (focus) {
@@ -1939,285 +1882,19 @@ function bindAppEvents({ bindMain = true, bindModal = true } = {}) {
     showToast('Backup gedownload.');
   });
 
-  // Losse enkelwedstrijden (buiten Fantasy, wel in Competitie -> Enkels & Stats)
-  bindOnce(document.getElementById('btn-add-casual-match'), 'click', () => {
-    const players = ui.state.players || [];
-    const userId = getCurrentUser(ui)?.id || players[0]?.id || '';
-    const otherId = players.find((p) => p.id !== userId)?.id || '';
-    ui.lastModalTriggerSelector = captureFocusDescriptor();
-    ui.modal = {
-      type: 'casualMatch',
-      payload: {
-        id: null,
-        playedAt: formatLocalISO(),
-        playerAId: userId,
-        playerBId: otherId,
-        sets: [{ a: 6, b: 4 }],
-        activeSetIdx: 0,
-      },
-    };
-    render();
-  });
-
-  document.querySelectorAll('[data-edit-casual]').forEach((btn) => {
-    bindOnce(btn, 'click', () => {
-      const existing = (ui.state.casualMatches || []).find((m) => m.id === btn.dataset.editCasual);
-      if (!existing) return;
-      const sets = Array.isArray(existing.sets) && existing.sets.length > 0
-        ? existing.sets.map((s) => ({ ...s }))
-        : [{ a: existing.scoreA ?? 6, b: existing.scoreB ?? 4 }];
-      ui.lastModalTriggerSelector = captureFocusDescriptor();
-      ui.modal = {
-        type: 'casualMatch',
-        payload: {
-          id: existing.id,
-          playedAt: existing.playedAt,
-          playerAId: existing.playerAId,
-          playerBId: existing.playerBId,
-          createdBy: existing.createdBy || null,
-          sets,
-          activeSetIdx: sets.length - 1,
-        },
-      };
-      render();
-    });
-  });
-
-  document.querySelectorAll('[data-delete-casual]').forEach((btn) => {
-    bindOnce(btn, 'click', () => {
-      const id = btn.dataset.deleteCasual;
-      const existing = (ui.state.casualMatches || []).find((m) => m.id === id);
-      if (!existing) return;
-      const pMap = getPlayersMap(ui.state);
-      const labelA = pMap.get(existing.playerAId)?.shortName || 'Speler A';
-      const labelB = pMap.get(existing.playerBId)?.shortName || 'Speler B';
-      openConfirmModal({
-        title: 'Losse enkel verwijderen?',
-        message: `Wil je de enkel tussen ${labelA} en ${labelB} verwijderen?`,
-        confirmLabel: 'Verwijderen',
-        onConfirm: () =>
-          withAction(async () => {
-            await store.deleteCasualMatch(ui.state, id);
-            showToast('Losse enkel verwijderd.');
-            render();
-          }),
-      });
-    });
-  });
-
-  bindOnce(document.getElementById('casual-player-a'), 'change', (e) => {
-    if (ui.modal?.type !== 'casualMatch') return;
-    ui.modal.payload.playerAId = e.target.value;
-    render();
-  });
-
-  bindOnce(document.getElementById('casual-player-b'), 'change', (e) => {
-    if (ui.modal?.type !== 'casualMatch') return;
-    ui.modal.payload.playerBId = e.target.value;
-    render();
-  });
-
-  bindOnce(document.getElementById('casual-date-input'), 'change', (e) => {
-    if (ui.modal?.type !== 'casualMatch') return;
-    if (parseISODate(e.target.value)) ui.modal.payload.playedAt = e.target.value;
-  });
-
-  document.querySelectorAll('[data-casual-select-set]').forEach((el) => {
-    bindOnce(el, 'click', (e) => {
-      if (e.target.closest('button')) return;
-      if (ui.modal?.type !== 'casualMatch') return;
-      ui.modal.payload.activeSetIdx = Number(el.dataset.casualSelectSet);
-      render();
-    });
-  });
-
-  bindOnce(document.getElementById('btn-casual-add-set'), 'click', () => {
-    if (ui.modal?.type !== 'casualMatch') return;
-    const sets = ui.modal.payload.sets;
-    if (sets.length >= 3) return;
-    sets.push({ a: 0, b: 0 });
-    ui.modal.payload.activeSetIdx = sets.length - 1;
-    render();
-  });
-
-  document.querySelectorAll('[data-casual-remove-set]').forEach((btn) => {
-    bindOnce(btn, 'click', (e) => {
-      e.stopPropagation();
-      if (ui.modal?.type !== 'casualMatch') return;
-      const idx = Number(btn.dataset.casualRemoveSet);
-      const sets = ui.modal.payload.sets;
-      if (idx > 0 && idx < sets.length) {
-        sets.splice(idx, 1);
-        ui.modal.payload.activeSetIdx = Math.min(ui.modal.payload.activeSetIdx, sets.length - 1);
-        render();
-      }
-    });
-  });
-
-  document.querySelectorAll('[data-casual-preset-score]').forEach((btn) => {
-    bindOnce(btn, 'click', () => {
-      if (ui.modal?.type !== 'casualMatch') return;
-      const [a, b] = btn.dataset.casualPresetScore.split('-').map(Number);
-      const sets = ui.modal.payload.sets;
-      const idx = Math.min(ui.modal.payload.activeSetIdx ?? 0, sets.length - 1);
-      sets[idx] = { a, b };
-      render();
-    });
-  });
-
-  document.querySelectorAll('[data-casual-step-score]').forEach((btn) => {
-    bindOnce(btn, 'click', (e) => {
-      e.stopPropagation();
-      if (ui.modal?.type !== 'casualMatch') return;
-      const side = btn.dataset.casualStepScore;
-      const idx = Number(btn.dataset.setIdx ?? 0);
-      const delta = Number(btn.dataset.delta);
-      const sets = ui.modal.payload.sets;
-      if (!sets[idx]) return;
-      ui.modal.payload.activeSetIdx = idx;
-      if (side === 'a') {
-        sets[idx].a = Math.max(0, Math.min(20, sets[idx].a + delta));
-      } else {
-        sets[idx].b = Math.max(0, Math.min(20, sets[idx].b + delta));
-      }
-      render();
-    });
-  });
-
-  bindOnce(document.getElementById('btn-confirm-casual-match'), 'click', () =>
-    withAction(async () => {
-      if (ui.modal?.type !== 'casualMatch') return;
-      const playerAId = document.getElementById('casual-player-a')?.value || ui.modal.payload.playerAId;
-      const playerBId = document.getElementById('casual-player-b')?.value || ui.modal.payload.playerBId;
-      const playedAt = (document.getElementById('casual-date-input')?.value || ui.modal.payload.playedAt || '').trim();
-
-      if (!playerAId || !playerBId || playerAId === playerBId) {
-        showToast('Kies twee verschillende spelers.', true);
-        return;
-      }
-      if (!parseISODate(playedAt)) {
-        showToast('Kies een geldige datum.', true);
-        return;
-      }
-
-      const finalSets = ui.modal.payload.sets.filter((s, idx) => idx === 0 || s.a > 0 || s.b > 0);
-      const isEdit = Boolean(ui.modal.payload.id);
-      await store.saveCasualMatch(ui.state, {
-        id: ui.modal.payload.id || null,
-        playedAt,
-        playerAId,
-        playerBId,
-        sets: finalSets,
-        createdBy: ui.modal.payload.createdBy || getCurrentUser(ui)?.id || null,
-      });
-      ui.modal = null;
-      showToast(isEdit ? 'Losse enkel bijgewerkt.' : 'Losse enkel toegevoegd.');
-      render();
-      restoreFocusAfterModal();
-    })
-  );
-
-  // Interclub ontmoetingen (lokaal bewaard voor TPC Bocholt — Heren 35 - 3)
-  bindOnce(document.getElementById('btn-add-interclub'), 'click', () => {
-    ui.lastModalTriggerSelector = captureFocusDescriptor();
-    ui.modal = {
-      type: 'interclubMatch',
-      payload: {
-        id: null,
-        date: formatLocalISO(),
-        time: '19:00',
-        venue: 'home',
-        opponent: '',
-        location: '',
-        score: '',
-      },
-    };
-    render();
-    document.getElementById('ic-opponent-input')?.focus();
-  });
-
-  document.querySelectorAll('[data-edit-interclub]').forEach((btn) => {
-    bindOnce(btn, 'click', () => {
-      const existing = ui.interclubMatches.find((f) => f.id === btn.dataset.editInterclub);
-      if (!existing) return;
-      ui.lastModalTriggerSelector = captureFocusDescriptor();
-      ui.modal = { type: 'interclubMatch', payload: { ...existing } };
-      render();
-      document.getElementById('ic-opponent-input')?.focus();
-    });
-  });
-
-  document.querySelectorAll('[data-delete-interclub]').forEach((btn) => {
-    bindOnce(btn, 'click', () => {
-      const id = btn.dataset.deleteInterclub;
-      const existing = ui.interclubMatches.find((f) => f.id === id);
-      if (!existing) return;
-      openConfirmModal({
-        title: 'Ontmoeting verwijderen?',
-        message: `Wil je de interclubontmoeting tegen ${existing.opponent || 'deze tegenstander'} verwijderen?`,
-        confirmLabel: 'Verwijderen',
-        onConfirm: () => {
-          ui.interclubMatches = ui.interclubMatches.filter((f) => f.id !== id);
-          saveInterclubMatches(ui.interclubMatches);
-          showToast('Ontmoeting verwijderd.');
-          render();
-        },
-      });
-    });
-  });
-
-  document.querySelectorAll('[data-ic-venue]').forEach((btn) => {
-    bindOnce(btn, 'click', () => {
-      if (ui.modal?.type !== 'interclubMatch') return;
-      ui.modal.payload = {
-        ...ui.modal.payload,
-        opponent: document.getElementById('ic-opponent-input')?.value ?? ui.modal.payload.opponent ?? '',
-        date: document.getElementById('ic-date-input')?.value ?? ui.modal.payload.date ?? '',
-        time: document.getElementById('ic-time-input')?.value ?? ui.modal.payload.time ?? '19:00',
-        location: document.getElementById('ic-location-input')?.value ?? ui.modal.payload.location ?? '',
-        score: document.getElementById('ic-score-input')?.value ?? ui.modal.payload.score ?? '',
-        venue: btn.dataset.icVenue === 'away' ? 'away' : 'home',
-      };
-      render();
-    });
-  });
-
-  bindOnce(document.getElementById('btn-confirm-interclub'), 'click', () => {
-    if (ui.modal?.type !== 'interclubMatch') return;
-    const opponent = (document.getElementById('ic-opponent-input')?.value || '').trim();
-    const date = (document.getElementById('ic-date-input')?.value || '').trim();
-    const time = (document.getElementById('ic-time-input')?.value || '').trim();
-    const location = (document.getElementById('ic-location-input')?.value || '').trim();
-    const score = (document.getElementById('ic-score-input')?.value || '').trim();
-    const venue = ui.modal.payload?.venue === 'away' ? 'away' : 'home';
-
-    if (!opponent) {
-      showToast('Vul eerst de naam van de tegenstander in.', true);
-      return;
-    }
-    if (!parseISODate(date)) {
-      showToast('Kies een geldige datum.', true);
-      return;
-    }
-
-    const editId = ui.modal.payload?.id;
-    if (editId) {
-      ui.interclubMatches = ui.interclubMatches.map((f) =>
-        f.id === editId ? { ...f, opponent, date, time, location, score, venue } : f
-      );
-      showToast('Ontmoeting bijgewerkt.');
-    } else {
-      ui.interclubMatches = [
-        ...ui.interclubMatches,
-        { id: uid('ic'), opponent, date, time, location, score, venue },
-      ];
-      showToast('Ontmoeting toegevoegd.');
-    }
-    saveInterclubMatches(ui.interclubMatches);
-    ui.modal = null;
-    render();
-    restoreFocusAfterModal();
-  });
+  const controllerCtx = {
+    ui,
+    bindOnce,
+    render,
+    withAction,
+    showToast,
+    openConfirmModal,
+    captureFocusDescriptor,
+    restoreFocusAfterModal,
+    syncRouteHash,
+  };
+  bindCasualMatchEvents(controllerCtx);
+  bindInterclubEvents(controllerCtx);
 
   bindOnce(document.getElementById('btn-reset-demo'), 'click', () => {
     ui.state = { mode: 'local', lastSyncedAt: new Date().toISOString(), ...resetLocalDemoData() };

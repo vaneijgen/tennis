@@ -18,7 +18,8 @@ import {
   renderStatsTab,
   renderWoensdagTab,
 } from '../js/ui/views.js';
-import { renderModal } from '../js/ui/modals.js';
+import { renderModal, renderSetEditor } from '../js/ui/modals.js';
+import { applyRouteToUi, formatRouteHash, parseRouteHash } from '../js/ui/router.js';
 
 function makeHostileUi() {
   const evilName = `<img src=x onerror="alert(1)">`;
@@ -578,4 +579,31 @@ test('Alle 6 modals renderen schoon en escapen vijandige payloads', () => {
   assert.match(rsvpHtml, /Wachten[\s\S]*Bart/);
   assert.match(rsvpHtml, /id="btn-open-guest-modal"/);
   assert.match(rsvpHtml, /data-toggle-attend="g-yes"/);
+});
+
+test('Hash router (parseRouteHash, formatRouteHash, applyRouteToUi) & gedeelde renderSetEditor', () => {
+  assert.equal(parseRouteHash(''), null);
+  assert.equal(parseRouteHash('#onbekend'), null);
+  assert.deepEqual(parseRouteHash('#speeldag'), { activeTab: 'woensdag', subTab: null });
+  assert.deepEqual(parseRouteHash('#competitie/enkels'), { activeTab: 'competitie', subTab: 'enkels' });
+  assert.deepEqual(parseRouteHash('#competitie/ongeldig'), { activeTab: 'competitie', subTab: 'tennis' });
+  assert.deepEqual(parseRouteHash('#fantasy/klassement'), { activeTab: 'fantasy', subTab: 'klassement' });
+  assert.deepEqual(parseRouteHash('#stats/players'), { activeTab: 'stats', subTab: 'players' });
+
+  const ui = { activeTab: 'woensdag', fantasySubTab: 'ploeg', competitieSubTab: 'tennis', statsSubTab: 'hof' };
+  assert.equal(formatRouteHash(ui), '#speeldag');
+  assert.equal(applyRouteToUi(ui, parseRouteHash('#competitie/enkels')), true);
+  assert.equal(formatRouteHash(ui), '#competitie/enkels');
+  assert.equal(applyRouteToUi(ui, parseRouteHash('#competitie/enkels')), false);
+
+  const editorHtml = renderSetEditor({
+    sets: [{ a: 6, b: 2 }],
+    activeSetIdx: 0,
+    nameA: '<script>A</script>',
+    nameB: 'Bert',
+    attrPrefix: 'casual',
+  });
+  assertNoUnescapedInjection(editorHtml, 'renderSetEditor');
+  assert.match(editorHtml, /data-casual-step-score="a"/);
+  assert.match(editorHtml, /id="btn-casual-add-set"/);
 });
