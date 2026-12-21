@@ -21,6 +21,7 @@ import { computePlayerStats, getHeadToHeadSummary } from '../stats.js';
 import { ICONS } from './icons.js';
 import {
   escapeHtml,
+  getAllStatsMatches,
   getCurrentUser,
   getMatchdaySummary,
   getPlayersMap,
@@ -584,7 +585,7 @@ export function renderModal(ui) {
   if (type === 'playerProfile') {
     const playerStats = computePlayerStats(
       ui.state.players,
-      ui.state.matches,
+      getAllStatsMatches(ui.state),
       ui.state.fantasyPicks,
       ui.state.awards,
       ui.state.matchdays
@@ -742,7 +743,7 @@ export function renderModal(ui) {
                       <span class="form-badge ${badgeCls}" aria-label="${rm.outcome === 'W' ? 'Gewonnen' : rm.outcome === 'V' ? 'Verloren' : 'Gelijkspel'}">${rm.outcome}</span>
                       <div class="recent-match-body">
                         <div class="recent-match-title">vs. ${escapeHtml(oppNames)}</div>
-                        <div class="muted text-xxs">${escapeHtml(rm.label)}${partnerNames ? ` · met ${escapeHtml(partnerNames)}` : ''}</div>
+                        <div class="muted text-xxs">${escapeHtml(rm.label)}${rm.isCasual ? ' · Losse enkel' : rm.isSingles ? ' · Enkel' : ''}${partnerNames ? ` · met ${escapeHtml(partnerNames)}` : ''}</div>
                       </div>
                       <strong class="recent-match-score">${escapeHtml(rm.score)}</strong>
                     </div>
@@ -792,6 +793,134 @@ export function renderModal(ui) {
               ` : ''}
             </details>
           ` : ''}
+        </div>
+      </div>
+    `;
+  }
+
+  if (type === 'casualMatch') {
+    const isEdit = Boolean(payload?.id);
+    const players = ui.state.players || [];
+    const playerAId = payload?.playerAId || getCurrentUser(ui)?.id || players[0]?.id || '';
+    const playerBId =
+      payload?.playerBId ||
+      players.find((p) => p.id !== playerAId)?.id ||
+      '';
+    const dateVal = parseISODate(payload?.playedAt) ? payload.playedAt : formatLocalISO();
+    const sets = Array.isArray(payload?.sets) && payload.sets.length > 0
+      ? payload.sets
+      : [{ a: 6, b: 4 }];
+    const activeIdx = Math.min(payload?.activeSetIdx ?? sets.length - 1, sets.length - 1);
+    const nameA = playersMap.get(playerAId)?.shortName || 'Speler A';
+    const nameB = playersMap.get(playerBId)?.shortName || 'Speler B';
+    const previewSets = sets.filter((s, idx) => idx === 0 || s.a > 0 || s.b > 0);
+    const preview = evaluateMatchScore({ sets: previewSets });
+    const outcomeLabel = preview.aWon
+      ? `Winnaar: ${nameA}`
+      : preview.bWon
+        ? `Winnaar: ${nameB}`
+        : 'Gelijkspel';
+
+    return `
+      <div class="modal-backdrop" id="modal-backdrop">
+        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title-casual">
+          <div class="card-header modal-header-sticky">
+            <div>
+              <div class="section-label">Losse enkel · Buiten Fantasy</div>
+              <h2 class="card-title mt-2" id="modal-title-casual">${isEdit ? 'Enkel bewerken' : 'Nieuwe enkel'}</h2>
+            </div>
+            <button type="button" class="btn btn-outline btn-sm" id="btn-close-modal">Sluiten</button>
+          </div>
+
+          <div class="enkels-form-grid">
+            <div class="form-field">
+              <label for="casual-player-a">Speler A</label>
+              <select id="casual-player-a">
+                ${players.map((p) => `<option value="${escapeHtml(p.id)}" ${p.id === playerAId ? 'selected' : ''}>${escapeHtml(p.name)}${p.isReplacement ? ' (gast)' : ''}</option>`).join('')}
+              </select>
+            </div>
+            <div class="form-field">
+              <label for="casual-player-b">Speler B</label>
+              <select id="casual-player-b">
+                ${players.map((p) => `<option value="${escapeHtml(p.id)}" ${p.id === playerBId ? 'selected' : ''}>${escapeHtml(p.name)}${p.isReplacement ? ' (gast)' : ''}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+
+          <div class="form-field">
+            <label for="casual-date-input">Datum</label>
+            <input type="date" id="casual-date-input" value="${escapeHtml(dateVal)}" />
+          </div>
+
+          <div class="score-teams-header">
+            <span class="text-green">${escapeHtml(nameA)}</span>
+            <span class="muted">vs</span>
+            <span class="text-clay text-right">${escapeHtml(nameB)}</span>
+          </div>
+
+          <div class="set-editor-list">
+            ${sets.map((s, idx) => {
+              const done = isCompletedSet(s.a, s.b);
+              const isActive = idx === activeIdx;
+              return `
+                <div class="set-editor-row ${isActive ? 'active' : ''}" data-casual-select-set="${idx}">
+                  <div class="set-editor-top">
+                    <div class="row-gap-6">
+                      <strong class="text-sm">Set ${idx + 1}</strong>
+                      ${done
+                        ? `<span class="tag tag-green tag-mini">Afgewerkt</span>`
+                        : s.a + s.b > 0
+                          ? `<span class="tag tag-neutral tag-mini">Onafgewerkt</span>`
+                          : ''}
+                    </div>
+                    ${idx > 0 ? `<button type="button" class="btn-ghost btn-remove-set" data-casual-remove-set="${idx}" aria-label="Verwijder set ${idx + 1}">✕</button>` : ''}
+                  </div>
+                  <div class="score-stepper-grid compact">
+                    <div class="stepper-box compact">
+                      <div class="stepper-controls compact">
+                        <button type="button" class="stepper-btn" data-casual-step-score="a" data-set-idx="${idx}" data-delta="-1" aria-label="Set ${idx + 1} score A verlagen">−</button>
+                        <span class="stepper-val">${s.a}</span>
+                        <button type="button" class="stepper-btn" data-casual-step-score="a" data-set-idx="${idx}" data-delta="1" aria-label="Set ${idx + 1} score A verhogen">+</button>
+                      </div>
+                    </div>
+                    <div class="muted fw-700">–</div>
+                    <div class="stepper-box compact">
+                      <div class="stepper-controls compact">
+                        <button type="button" class="stepper-btn" data-casual-step-score="b" data-set-idx="${idx}" data-delta="-1" aria-label="Set ${idx + 1} score B verlagen">−</button>
+                        <span class="stepper-val">${s.b}</span>
+                        <button type="button" class="stepper-btn" data-casual-step-score="b" data-set-idx="${idx}" data-delta="1" aria-label="Set ${idx + 1} score B verhogen">+</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+
+          <div class="muted preset-caption">
+            Snelle score voor Set ${activeIdx + 1}
+          </div>
+          <div class="preset-row mt-6" aria-label="Snelle scores">
+            ${[[6, 4], [6, 3], [6, 2], [6, 0], [7, 5], [7, 6], [4, 6], [3, 6]].map(([a, b]) => `
+              <button type="button" class="preset-btn" data-casual-preset-score="${a}-${b}">${a}–${b}</button>
+            `).join('')}
+          </div>
+
+          ${sets.length < 3 ? `
+            <button type="button" class="btn btn-outline btn-sm btn-block mt-10" id="btn-casual-add-set">
+              + Set ${sets.length + 1} toevoegen (optioneel)
+            </button>
+          ` : ''}
+
+          <div class="score-summary-bar">
+            <div><strong>${escapeHtml(formatMatchScore({ sets: previewSets }, ', '))}</strong> · ${preview.gamesA}–${preview.gamesB} games · ${preview.setsWonA}–${preview.setsWonB} sets</div>
+            <div class="score-outcome">${escapeHtml(outcomeLabel)}</div>
+          </div>
+
+          <div class="modal-actions">
+            <button type="button" class="btn btn-outline flex-1" id="btn-close-modal-cancel">Annuleer</button>
+            <button type="button" class="btn btn-green flex-2" id="btn-confirm-casual-match">${isEdit ? 'Opslaan' : 'Toevoegen'}</button>
+          </div>
         </div>
       </div>
     `;

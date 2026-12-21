@@ -314,6 +314,7 @@ export function createSeedState() {
       },
     ],
     matches: [],
+    casualMatches: [],
     fantasyPicks: [],
     awards: [],
   };

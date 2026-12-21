@@ -1,4 +1,6 @@
 // Pure UI escaping, formatting & state-lookup helpers
+import { formatMatchdayLabel } from '../data/defaultData.js';
+
 export function escapeHtml(str) {
   return String(str ?? '')
     .replaceAll('&', '&amp;')
@@ -60,6 +62,44 @@ export function urlBase64ToUint8Array(base64String) {
 
 export function getPlayersMap(state) {
   return new Map((state?.players || []).map((p) => [p.id, p]));
+}
+
+export function isDoublesMatch(m) {
+  return (m?.teamAIds?.length || 0) === 2 && (m?.teamBIds?.length || 0) === 2;
+}
+
+export function isSinglesMatch(m) {
+  return (m?.teamAIds?.length || 0) === 1 && (m?.teamBIds?.length || 0) === 1;
+}
+
+export function casualToMatchShape(cm, playersMap = null) {
+  const pA = playersMap?.get(cm.playerAId);
+  const pB = playersMap?.get(cm.playerBId);
+  return {
+    id: cm.id,
+    matchdayId: null,
+    date: cm.playedAt || '',
+    label: cm.playedAt ? formatMatchdayLabel(cm.playedAt) : 'Losse enkel',
+    roundNumber: 0,
+    courtNumber: 0,
+    teamAIds: [cm.playerAId],
+    teamBIds: [cm.playerBId],
+    teamARating: pA?.points ?? 0,
+    teamBRating: pB?.points ?? 0,
+    scoreA: cm.scoreA,
+    scoreB: cm.scoreB,
+    sets: Array.isArray(cm.sets) ? cm.sets : null,
+    completed: true,
+    isCasual: true,
+    createdBy: cm.createdBy || null,
+  };
+}
+
+export function getAllStatsMatches(state) {
+  const playersMap = getPlayersMap(state);
+  const matchdayMatches = state?.matches || [];
+  const casual = (state?.casualMatches || []).map((cm) => casualToMatchShape(cm, playersMap));
+  return casual.length > 0 ? [...matchdayMatches, ...casual] : matchdayMatches;
 }
 
 export function getCurrentUser(ui) {

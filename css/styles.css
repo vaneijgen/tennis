@@ -3431,3 +3431,80 @@ details.breakdown-details summary::-webkit-details-marker {
   color: #fff;
   box-shadow: 0 3px 12px rgba(0, 0, 0, 0.35);
 }
+
+/* ============================================================
+   Enkels (speeldag-enkels + losse enkels)
+   ============================================================ */
+.enkels-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.enkels-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 13px;
+  border-radius: 10px;
+  background: var(--rg-bg);
+  border: 1px solid var(--rg-line);
+}
+
+.enkels-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.enkels-row-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.enkels-players {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.enkels-player-link {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--rg-ink);
+  border-radius: 5px;
+  padding: 1px 2px;
+  transition: color 0.12s ease;
+}
+
+.enkels-player-link:hover {
+  color: var(--rg-green);
+}
+
+.enkels-player-link.is-winner {
+  color: var(--rg-green);
+  font-weight: 800;
+}
+
+.enkels-form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .enkels-player-link.is-winner,
+  :root:not([data-theme="light"]) .enkels-player-link:hover {
+    color: #7ED4B7;
+  }
+}
+
+:root[data-theme="dark"] .enkels-player-link.is-winner,
+:root[data-theme="dark"] .enkels-player-link:hover {
+  color: #7ED4B7;
+}

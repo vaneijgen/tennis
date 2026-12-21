@@ -17,16 +17,20 @@ import {
   isFantasyClosed,
   validateFantasyPick,
 } from '../fantasy.js';
-import { evaluateMatchScore } from '../matchScore.js';
+import { evaluateMatchScore, formatMatchScore } from '../matchScore.js';
 import { computeFunnyHighlights, computePlayerStats } from '../stats.js';
 import { ICONS } from './icons.js';
 import {
+  casualToMatchShape,
   escapeHtml,
+  getAllStatsMatches,
   getCurrentUser,
   getMatchdaySummary,
   getPlayersMap,
   getSelectedMatchday,
   initials,
+  isDoublesMatch,
+  isSinglesMatch,
   safeHexColor,
 } from './utils.js';
 
@@ -1001,9 +1005,10 @@ function renderSubNavPills({ title, group, activeKey, items }) {
 }
 
 function renderTennisStandCard(ui) {
+  const doublesMatches = (ui.state.matches || []).filter(isDoublesMatch);
   const tennisStats = computePlayerStats(
     ui.state.players,
-    ui.state.matches,
+    doublesMatches,
     ui.state.fantasyPicks,
     ui.state.awards,
     ui.state.matchdays
@@ -1015,7 +1020,7 @@ function renderTennisStandCard(ui) {
       <div class="card-header">
         <div>
           <div class="section-label">On the court</div>
-          <h2 class="card-title">Tennis Klassement</h2>
+          <h2 class="card-title">Dubbel Klassement</h2>
         </div>
       </div>
       <div class="table-wrap">
@@ -1116,18 +1121,186 @@ export function renderStandTab(ui) {
   `;
 }
 
+export function renderEnkelsTab(ui) {
+  const playersMap = getPlayersMap(ui.state);
+  const mdById = new Map((ui.state.matchdays || []).map((md) => [md.id, md]));
+  const user = getCurrentUser(ui);
+  const viewerId = ui.currentUserId;
+
+  const matchdaySingles = (ui.state.matches || [])
+    .filter((m) => m.completed && isSinglesMatch(m))
+    .map((m) => {
+      const md = mdById.get(m.matchdayId);
+      return {
+        ...m,
+        date: md?.date || '',
+        label: md?.label ? cleanMatchdayLabel(md.label) : 'Speeldag',
+        isCasual: false,
+      };
+    });
+
+  const casualSingles = (ui.state.casualMatches || []).map((cm) =>
+    casualToMatchShape(cm, playersMap)
+  );
+
+  const allSingles = [...matchdaySingles, ...casualSingles].sort((a, b) => {
+    const da = String(a.date || '');
+    const db = String(b.date || '');
+    return db.localeCompare(da) || ((b.roundNumber || 0) - (a.roundNumber || 0)) || ((b.courtNumber || 0) - (a.courtNumber || 0));
+  });
+
+  const singlesStats = computePlayerStats(
+    ui.state.players,
+    allSingles,
+    [],
+    [],
+    ui.state.matchdays
+  ).filter((st) => st.played > 0);
+
+  return `
+    <section class="card interclub-hero-card">
+      <div class="card-header">
+        <div>
+          <div class="section-label">Speeldag & losse matchen</div>
+          <h2 class="card-title">Enkels</h2>
+        </div>
+        <button type="button" class="btn btn-green btn-sm" id="btn-add-casual-match">
+          ${ICONS.plus} Enkel toevoegen
+        </button>
+      </div>
+      <p class="muted text-xs m-0">
+        Toont zowel enkels uit een speeldag (met 6 spelers, telt mee in Fantasy) als losse enkels (telt enkel mee in dit klassement &amp; Stats).
+      </p>
+    </section>
+
+    ${singlesStats.length > 0 ? `
+      <section class="card">
+        <div class="card-header">
+          <div>
+            <div class="section-label">Klassement</div>
+            <h2 class="card-title">Enkel Klassement</h2>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="rg-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Speler</th>
+                <th class="text-center">W-G-V</th>
+                <th class="text-center">Sets</th>
+                <th class="text-right">Win%</th>
+                <th class="text-right">Saldo</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${singlesStats.map((st, idx) => `
+                <tr class="${st.player.id === viewerId ? 'is-me-row' : ''}">
+                  <td><span class="rank-num">${idx + 1}</span></td>
+                  <td>
+                    <button type="button" class="link-row-btn" data-open-player="${escapeHtml(st.player.id)}" aria-label="Bekijk profiel van ${escapeHtml(st.player.name)}">
+                      <span class="avatar avatar-sm" style="background:${safeHexColor(st.player.avatarColor)}" aria-hidden="true">${initials(st.player.name)}</span>
+                      <span class="link-row-name">
+                        <strong>${escapeHtml(st.player.shortName)}</strong>
+                        ${st.player.isReplacement ? ` <span class="tag tag-neutral tag-tiny">Gast</span>` : ''}
+                      </span>
+                      <span class="profile-chevron" aria-hidden="true">›</span>
+                    </button>
+                  </td>
+                  <td class="text-center">${st.wins}-${st.draws}-${st.losses}</td>
+                  <td class="text-center muted">${st.setsWon}-${st.setsLost}</td>
+                  <td class="text-right cell-win">${st.winPct}%</td>
+                  <td class="text-right muted">${st.gameDiff > 0 ? `+${st.gameDiff}` : st.gameDiff}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    ` : ''}
+
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <div class="section-label">Resultaten</div>
+          <h2 class="card-title">Gespeelde enkels (${allSingles.length})</h2>
+        </div>
+      </div>
+      ${allSingles.length === 0 ? `
+        <div class="stats-empty-state">
+          <div class="stats-empty-title">Nog geen enkels gespeeld</div>
+          <p class="muted m-0">
+            Enkels van een speeldag met 6 spelers verschijnen hier vanzelf. Losse enkels voeg je bovenaan toe.
+          </p>
+        </div>
+      ` : `
+        <div class="enkels-list">
+          ${allSingles.map((m) => {
+            const pA = playersMap.get(m.teamAIds?.[0]);
+            const pB = playersMap.get(m.teamBIds?.[0]);
+            const scoreEval = evaluateMatchScore(m);
+            const scoreText = formatMatchScore(m, ', ');
+            const dateLabel = m.date ? cleanMatchdayLabel(m.label || formatMatchdayLabel(m.date)) : m.label;
+            const canManage =
+              m.isCasual &&
+              Boolean(
+                user?.isAdmin ||
+                  m.createdBy === viewerId ||
+                  m.teamAIds?.[0] === viewerId ||
+                  m.teamBIds?.[0] === viewerId
+              );
+            return `
+              <div class="enkels-row">
+                <div class="enkels-row-top">
+                  <div class="enkels-row-meta">
+                    <span class="tag ${m.isCasual ? 'tag-clay' : 'tag-green'} tag-mini">${m.isCasual ? 'Los' : 'Speeldag'}</span>
+                    <span class="interclub-date">${escapeHtml(dateLabel)}</span>
+                  </div>
+                  <span class="tag tag-gold tag-mini">${escapeHtml(scoreText)}</span>
+                </div>
+                <div class="enkels-players">
+                  <button type="button" class="enkels-player-link ${scoreEval.aWon ? 'is-winner' : ''}" data-open-player="${escapeHtml(m.teamAIds?.[0] || '')}">
+                    ${escapeHtml(pA?.shortName || m.teamAIds?.[0] || '?')}
+                  </button>
+                  <span class="muted text-xs">vs.</span>
+                  <button type="button" class="enkels-player-link ${scoreEval.bWon ? 'is-winner' : ''}" data-open-player="${escapeHtml(m.teamBIds?.[0] || '')}">
+                    ${escapeHtml(pB?.shortName || m.teamBIds?.[0] || '?')}
+                  </button>
+                </div>
+                ${canManage ? `
+                  <div class="interclub-row-actions">
+                    <button type="button" class="btn btn-outline btn-sm" data-edit-casual="${escapeHtml(m.id)}">
+                      Bewerken
+                    </button>
+                    <button type="button" class="btn-ghost interclub-delete-btn" data-delete-casual="${escapeHtml(m.id)}" aria-label="Verwijder losse enkel">
+                      Verwijder
+                    </button>
+                  </div>
+                ` : ''}
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `}
+    </section>
+  `;
+}
+
 export function renderCompetitieTab(ui) {
-  const validKeys = ['tennis', 'interclub'];
+  const validKeys = ['tennis', 'enkels', 'interclub'];
   const activeKey = validKeys.includes(ui.competitieSubTab) ? ui.competitieSubTab : 'tennis';
   const items = [
     { key: 'tennis', label: 'Dubbel Plezier', icon: ICONS.tennis },
+    { key: 'enkels', label: 'Enkels', icon: ICONS.user },
     { key: 'interclub', label: 'Interclub', icon: ICONS.shield },
   ];
 
   const panelContent =
     activeKey === 'interclub'
       ? renderInterclubTab(ui)
-      : renderTennisStandCard(ui);
+      : activeKey === 'enkels'
+        ? renderEnkelsTab(ui)
+        : renderTennisStandCard(ui);
 
   return `
     ${renderSubNavPills({
@@ -1155,9 +1328,10 @@ export function renderStatsTab(ui) {
     { key: 'players', label: 'Spelers', icon: ICONS.users },
   ];
 
+  const allStatsMatches = getAllStatsMatches(ui.state);
   const playerStats = computePlayerStats(
     ui.state.players,
-    ui.state.matches,
+    allStatsMatches,
     ui.state.fantasyPicks,
     ui.state.awards,
     ui.state.matchdays
@@ -1204,7 +1378,7 @@ export function renderStatsTab(ui) {
       `
       : (() => {
           const funnyHighlights = computeFunnyHighlights(playerStats);
-          const hasPlayedMatches = (ui.state.matches || []).some((m) => m.completed);
+          const hasPlayedMatches = allStatsMatches.some((m) => m.completed);
           return `
             <section class="card">
               <div class="card-header">

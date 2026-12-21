@@ -254,33 +254,86 @@ test('Alle views escapen vijandige speler-/datum-/award-invoer (XSS & attribute 
   assertNoUnescapedInjection(standHtml, 'Stand tab');
   assert.match(standHtml, /class="is-me-row"/);
 
-  // Competitie tab: pill navigation (Tennis / Interclub)
+  // Competitie tab: pill navigation (Dubbel Plezier / Enkels / Interclub)
+  // Dubbel Plezier is strictly doubles; singles show under Enkels
   const compTennisHtml = renderCompetitieTab({ ...ui, competitieSubTab: 'tennis' });
   assertNoUnescapedInjection(compTennisHtml, 'Competitie tennis');
   assert.match(compTennisHtml, /<h2 class="subnav-title">Competitie<\/h2>/);
   assert.match(compTennisHtml, /id="subtab-competitie-tennis"[^>]*aria-selected="true"[\s\S]*?Dubbel Plezier/);
+  assert.match(compTennisHtml, /id="subtab-competitie-enkels"[^>]*aria-selected="false"[\s\S]*?Enkels/);
   assert.match(compTennisHtml, /id="subtab-competitie-interclub"[^>]*aria-selected="false"/);
   assert.equal(compTennisHtml.includes('subtab-competitie-fantasy'), false);
   assert.match(compTennisHtml, /<div class="section-label">On the court<\/div>/);
   assert.equal(compTennisHtml.includes('Op het gravel'), false);
-  assert.match(compTennisHtml, /Tennis Klassement/);
-  assert.match(compTennisHtml, /Bert/); // guest who played a match is visible
+  assert.match(compTennisHtml, /Dubbel Klassement/);
+  // Guest 'Bert' only played a singles match in makeHostileUi(), so hidden from Dubbel Klassement
+  assert.equal(compTennisHtml.includes('Bert'), false);
   assert.equal(compTennisHtml.includes('Fantasy Klassement'), false);
   assert.equal(compTennisHtml.includes('Heren 35 - 3'), false);
 
-  // Guests who have not played a match yet are hidden from Tennis Klassement
-  const compTennisNoGuestHtml = renderCompetitieTab({
+  // Guest who played a doubles match IS visible in Dubbel Klassement; unused guest stays hidden
+  const compTennisDoublesHtml = renderCompetitieTab({
     ...ui,
     competitieSubTab: 'tennis',
     state: {
       ...ui.state,
       players: [
         ...ui.state.players,
+        { id: 'core-2', name: 'Core Twee', shortName: 'Core2', points: 25, isReplacement: false, avatarColor: '#0F4C3A' },
+        { id: 'core-3', name: 'Core Drie', shortName: 'Core3', points: 15, isReplacement: false, avatarColor: '#0F4C3A' },
         { id: 'guest-0', name: 'Ongebruikte Gast', shortName: 'Ongebruikt', points: 10, isReplacement: true, avatarColor: '#5A6962' },
+      ],
+      matches: [
+        ...ui.state.matches,
+        {
+          id: 'm-dbl-1',
+          matchdayId: ui.state.matchdays[0].id,
+          roundNumber: 1,
+          courtNumber: 2,
+          teamAIds: [ui.currentUserId, 'safe-1'],
+          teamBIds: ['core-2', 'core-3'],
+          teamARating: 50,
+          teamBRating: 40,
+          scoreA: 6,
+          scoreB: 3,
+          sets: [{ a: 6, b: 3 }],
+          completed: true,
+        },
       ],
     },
   });
-  assert.equal(compTennisNoGuestHtml.includes('Ongebruikt'), false);
+  assert.match(compTennisDoublesHtml, /Bert/);
+  assert.equal(compTennisDoublesHtml.includes('Ongebruikt'), false);
+
+  // Competitie -> Enkels combines matchday singles (Speeldag) and casual singles (Los)
+  const compEnkelsHtml = renderCompetitieTab({
+    ...ui,
+    competitieSubTab: 'enkels',
+    state: {
+      ...ui.state,
+      casualMatches: [
+        {
+          id: 'cm-1',
+          playedAt: '2026-12-20',
+          playerAId: 'safe-1',
+          playerBId: ui.currentUserId,
+          scoreA: 6,
+          scoreB: 2,
+          sets: [{ a: 6, b: 2 }],
+          createdBy: ui.currentUserId,
+        },
+      ],
+    },
+  });
+  assertNoUnescapedInjection(compEnkelsHtml, 'Competitie enkels');
+  assert.match(compEnkelsHtml, /id="subtab-competitie-enkels"[^>]*aria-selected="true"/);
+  assert.match(compEnkelsHtml, /id="btn-add-casual-match"/);
+  assert.match(compEnkelsHtml, /Enkel Klassement/);
+  assert.match(compEnkelsHtml, /Gespeelde enkels \(2\)/);
+  assert.match(compEnkelsHtml, />Speeldag</);
+  assert.match(compEnkelsHtml, />Los</);
+  assert.match(compEnkelsHtml, /data-edit-casual="cm-1"/);
+  assert.match(compEnkelsHtml, /data-delete-casual="cm-1"/);
 
   const compInterclubHtml = renderCompetitieTab({ ...ui, competitieSubTab: 'interclub', interclubMatches: [] });
   assertNoUnescapedInjection(compInterclubHtml, 'Competitie interclub');
@@ -304,12 +357,35 @@ test('Alle views escapen vijandige speler-/datum-/award-invoer (XSS & attribute 
   assert.match(statsPlayersHtml, /Profielen & partners/);
   assert.match(statsPlayersHtml, /data-open-player=/);
 
+  // Stats tab includes casual matches in Hall of Fame & profiles
   const emptyStatsHtml = renderStatsTab({
     ...ui,
     statsSubTab: 'hof',
-    state: { ...ui.state, matches: [] },
+    state: { ...ui.state, matches: [], casualMatches: [] },
   });
   assert.match(emptyStatsHtml, /Nog geen uitslagen gespeeld/);
+
+  const casualOnlyStatsHtml = renderStatsTab({
+    ...ui,
+    statsSubTab: 'hof',
+    state: {
+      ...ui.state,
+      matches: [],
+      casualMatches: [
+        {
+          id: 'cm-stats-1',
+          playedAt: '2026-12-20',
+          playerAId: 'safe-1',
+          playerBId: ui.currentUserId,
+          scoreA: 6,
+          scoreB: 1,
+          sets: [{ a: 6, b: 1 }],
+          createdBy: 'safe-1',
+        },
+      ],
+    },
+  });
+  assert.equal(casualOnlyStatsHtml.includes('Nog geen uitslagen gespeeld'), false);
 
   assert.match(standHtml, /data-open-player=/);
 
@@ -443,6 +519,25 @@ test('Alle 6 modals renderen schoon en escapen vijandige payloads', () => {
   assert.match(icModalHtml, /id="btn-confirm-interclub"/);
   assert.match(icModalHtml, /data-ic-venue="away" aria-pressed="true"/);
   assertNoUnescapedInjection(icModalHtml, 'Interclub modal');
+
+  // Casual singles modal renders cleanly and escapes hostile values
+  const casualModalHtml = renderModal({
+    ...ui,
+    modal: {
+      type: 'casualMatch',
+      payload: {
+        id: 'cm-edit',
+        playedAt: '2026-12-20',
+        playerAId: ui.currentUserId,
+        playerBId: 'safe-1',
+        sets: [{ a: 6, b: 4 }, { a: 3, b: 2 }],
+        activeSetIdx: 1,
+      },
+    },
+  });
+  assert.match(casualModalHtml, /id="btn-confirm-casual-match"/);
+  assert.match(casualModalHtml, /Losse enkel · Buiten Fantasy/);
+  assertNoUnescapedInjection(casualModalHtml, 'Casual match modal');
 
   // Matchday summary helper
   const summary = getMatchdaySummary(ui.state.matchdays[0], ui.state.matches);

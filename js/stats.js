@@ -35,14 +35,15 @@ export function computePlayerStats(players, matches, fantasyPicks, awards, match
   const completedMatches = (matches || [])
     .filter((m) => m.completed)
     .sort((a, b) => {
-      const dateA = dateByMatchdayId.get(a.matchdayId) || a.matchdayId || '';
-      const dateB = dateByMatchdayId.get(b.matchdayId) || b.matchdayId || '';
-      return dateA.localeCompare(dateB) || (a.roundNumber - b.roundNumber) || (a.courtNumber - b.courtNumber);
+      const dateA = dateByMatchdayId.get(a.matchdayId) || a.date || a.matchdayId || '';
+      const dateB = dateByMatchdayId.get(b.matchdayId) || b.date || b.matchdayId || '';
+      return dateA.localeCompare(dateB) || ((a.roundNumber || 0) - (b.roundNumber || 0)) || ((a.courtNumber || 0) - (b.courtNumber || 0));
     });
 
   // Track winst/verlies per speeldag per speler (voor Vloek van de Kapitein)
   const matchdayRecord = new Map(); // `${matchdayId}|${playerId}` -> { wins, losses }
   function recordMatchdayOutcome(matchdayId, playerId, didWin, didLose) {
+    if (!matchdayId) return;
     const k = `${matchdayId}|${playerId}`;
     const rec = matchdayRecord.get(k) || { wins: 0, losses: 0 };
     if (didWin) rec.wins += 1;
@@ -55,8 +56,8 @@ export function computePlayerStats(players, matches, fantasyPicks, awards, match
     const ratingA = Number(m.teamARating ?? 0);
     const ratingB = Number(m.teamBRating ?? 0);
     const md = matchdayById.get(m.matchdayId);
-    const matchDate = md?.date || '';
-    const matchLabel = md?.label || matchDate || 'Speeldag';
+    const matchDate = md?.date || m.date || '';
+    const matchLabel = md?.label || m.label || matchDate || 'Speeldag';
 
     const sides = [
       {
@@ -180,6 +181,8 @@ export function computePlayerStats(players, matches, fantasyPicks, awards, match
           gamesLost: side.oppGames,
           partnerIds,
           opponentIds: side.oppIds.filter((id) => id !== pid),
+          isCasual: Boolean(m.isCasual),
+          isSingles: (m.teamAIds?.length || 0) === 1 && (m.teamBIds?.length || 0) === 1,
         });
       }
     }

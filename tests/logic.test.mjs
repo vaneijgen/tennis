@@ -30,6 +30,7 @@ import { computeFunnyHighlights, computePlayerStats, getHeadToHeadSummary } from
 import { evaluateMatchScore, formatMatchScore } from '../js/matchScore.js';
 import { formatDrawForWhatsApp, formatRecapForWhatsApp } from '../js/share.js';
 import { exportStateBackup, hashPinLocal, store } from '../js/store.js';
+import { getAllStatsMatches, isDoublesMatch, isSinglesMatch } from '../js/ui/utils.js';
 
 const CORE_8 = DEFAULT_PLAYERS.filter((p) => !p.isReplacement);
 const PLAYERS_MAP = new Map(DEFAULT_PLAYERS.map((p) => [p.id, p]));
@@ -836,4 +837,66 @@ test('Kalenderhelpers & Fantasy deadline werken voor elke weekdag', () => {
   assert.match(openLabel, /^Sluit za 19 dec om 20:00$/);
   const closedLabel = getFantasyDeadlineLabel(satMd, new Date(2026, 11, 19, 21, 0, 0), []);
   assert.match(closedLabel, /^Gesloten \(za 19 dec om 20:00\)$/);
+});
+
+test('Losse enkels: opslaan/verwijderen, blokkeren gastverwijdering, buiten Fantasy & wel in Stats', async () => {
+  const prevUrl = CONFIG.SUPABASE_URL;
+  CONFIG.SUPABASE_URL = '';
+  const mem = new Map();
+  globalThis.localStorage = {
+    getItem: (k) => mem.get(k) ?? null,
+    setItem: (k, v) => mem.set(k, String(v)),
+    removeItem: (k) => mem.delete(k),
+  };
+
+  try {
+    const state = createSeedState();
+    const saved = await store.saveCasualMatch(state, {
+      playedAt: '2026-12-20',
+      playerAId: 'maarten',
+      playerBId: 'katleen',
+      sets: [{ a: 6, b: 3 }, { a: 4, b: 6 }, { a: 6, b: 2 }],
+      createdBy: 'maarten',
+    });
+    assert.equal(state.casualMatches.length, 1);
+    assert.equal(saved.scoreA, 16);
+    assert.equal(saved.scoreB, 11);
+
+    // Twee dezelfde spelers weigeren
+    await assert.rejects(
+      () => store.saveCasualMatch(state, { playedAt: '2026-12-20', playerAId: 'maarten', playerBId: 'maarten', sets: [{ a: 6, b: 0 }] }),
+      /verschillende spelers/
+    );
+
+    // Gast met gespeelde losse enkel mag niet verwijderd worden
+    await assert.rejects(
+      () => store.deleteGuestPlayer(state, 'katleen'),
+      /al wedstrijden gespeeld/
+    );
+
+    // Helpers herkennen enkel vs dubbel en Fantasy negeert casualMatches
+    const allStatsMatches = getAllStatsMatches(state);
+    assert.equal(allStatsMatches.length, 1);
+    assert.equal(isSinglesMatch(allStatsMatches[0]), true);
+    assert.equal(isDoublesMatch(allStatsMatches[0]), false);
+    const fantasyClosed = isFantasyClosed(state.matchdays[0], new Date(2026, 11, 1, 12, 0, 0), state.matches);
+    assert.equal(fantasyClosed, false);
+
+    // Stats nemen losse enkel mee met isCasual/isSingles zonder partnerStats
+    const stats = computePlayerStats(state.players, allStatsMatches, [], [], state.matchdays);
+    const maarten = stats.find((s) => s.player.id === 'maarten');
+    assert.equal(maarten.played, 1);
+    assert.equal(maarten.wins, 1);
+    assert.equal(maarten.setsWon, 2);
+    assert.equal(maarten.setsLost, 1);
+    assert.equal(maarten.bestPartner, null);
+    assert.equal(maarten.recentMatches[0].isCasual, true);
+    assert.equal(maarten.recentMatches[0].isSingles, true);
+
+    // Verwijderen werkt netjes
+    await store.deleteCasualMatch(state, saved.id);
+    assert.equal(state.casualMatches.length, 0);
+  } finally {
+    CONFIG.SUPABASE_URL = prevUrl;
+  }
 });

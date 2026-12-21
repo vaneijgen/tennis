@@ -104,6 +104,7 @@ function loadLocalState() {
         ...md,
         rsvp: md.rsvp || Object.fromEntries((md.attendingPlayerIds || []).map((id) => [id, 'yes'])),
       }));
+      parsed.casualMatches = Array.isArray(parsed.casualMatches) ? parsed.casualMatches : [];
       return parsed;
     }
   } catch (e) {
@@ -156,6 +157,7 @@ export function exportStateBackup(state) {
       players: state.players.map(({ pinHash, ...safe }) => safe),
       matchdays: state.matchdays,
       matches: state.matches,
+      casualMatches: state.casualMatches || [],
       fantasyPicks: state.fantasyPicks,
       awards: state.awards,
     },
@@ -205,6 +207,18 @@ const mapMatchFromDb = (r) => ({
   scoreB: r.score_b,
   sets: Array.isArray(r.sets) ? r.sets : null,
   completed: r.completed,
+});
+
+const mapCasualMatchFromDb = (r) => ({
+  id: r.id,
+  playedAt: r.played_at,
+  playerAId: r.player_a_id,
+  playerBId: r.player_b_id,
+  scoreA: r.score_a,
+  scoreB: r.score_b,
+  sets: Array.isArray(r.sets) ? r.sets : null,
+  createdBy: r.created_by || null,
+  createdAt: r.created_at || null,
 });
 
 const mapPickFromDb = (r) => ({
@@ -271,6 +285,7 @@ export const store = {
       players: (pRes.data || []).map(mapPlayerFromDb),
       matchdays: [],
       matches: [],
+      casualMatches: [],
       fantasyPicks: [],
       awards: [],
     };
@@ -282,16 +297,24 @@ export const store = {
       return { mode: 'local', lastSyncedAt: new Date().toISOString(), ...loadLocalState() };
     }
 
-    const [pRes, mdRes, mRes, fpRes, awRes] = await Promise.all([
+    const [pRes, mdRes, mRes, fpRes, awRes, cmRes] = await Promise.all([
       sb.from('players_public').select('*').order('points', { ascending: false }),
       sb.from('matchdays').select('*').order('date', { ascending: false }),
       sb.from('matches').select('*').order('round_number', { ascending: true }).order('court_number', { ascending: true }),
       sb.from('fantasy_picks').select('*'),
       sb.from('matchday_awards').select('*'),
+      sb.from('casual_matches').select('*').order('played_at', { ascending: false }).order('created_at', { ascending: false }),
     ]);
 
     for (const res of [pRes, mdRes, mRes, fpRes, awRes]) {
       if (res.error) throw res.error;
+    }
+
+    // Graceful fallback als casual_matches tabel nog niet in Supabase is aangemaakt
+    const casualMatchesMissing =
+      cmRes.error && /casual_matches|does not exist|schema cache|42P01|PGRST205/i.test(`${cmRes.error.code || ''} ${cmRes.error.message || ''}`);
+    if (cmRes.error && !casualMatchesMissing) {
+      throw cmRes.error;
     }
 
     const matchdays = (mdRes.data || []).map(mapMatchdayFromDb);
@@ -310,6 +333,7 @@ export const store = {
       players: (pRes.data || []).map(mapPlayerFromDb),
       matchdays,
       matches,
+      casualMatches: casualMatchesMissing ? [] : (cmRes.data || []).map(mapCasualMatchFromDb),
       fantasyPicks: (fpRes.data || []).map(mapPickFromDb),
       awards: (awRes.data || []).map(mapAwardFromDb),
     };
@@ -420,9 +444,13 @@ export const store = {
     if (!target || !target.isReplacement) {
       throw new Error('Alleen gasten kunnen worden verwijderd.');
     }
-    const usedInMatch = (state.matches || []).some(
-      (m) => (m.teamAIds || []).includes(playerId) || (m.teamBIds || []).includes(playerId)
-    );
+    const usedInMatch =
+      (state.matches || []).some(
+        (m) => (m.teamAIds || []).includes(playerId) || (m.teamBIds || []).includes(playerId)
+      ) ||
+      (state.casualMatches || []).some(
+        (cm) => cm.playerAId === playerId || cm.playerBId === playerId
+      );
     if (usedInMatch) {
       throw new Error('Deze gast heeft al wedstrijden gespeeld en kan niet verwijderd worden.');
     }
@@ -684,6 +712,77 @@ export const store = {
       if (error) throw error;
     }
     state.awards = state.awards.filter((a) => a.id !== awardId);
+    if (!sb) saveLocalState(state);
+  },
+
+  async saveCasualMatch(state, match) {
+    if (!match?.playerAId || !match?.playerBId || match.playerAId === match.playerBId) {
+      throw new Error('Kies twee verschillende spelers.');
+    }
+    const cleanSets = (Array.isArray(match.sets) ? match.sets : [])
+      .slice(0, 3)
+      .map((s) => ({
+        a: Math.max(0, Math.min(20, Math.round(Number(s?.a) || 0))),
+        b: Math.max(0, Math.min(20, Math.round(Number(s?.b) || 0))),
+      }))
+      .filter((s, idx) => idx === 0 || s.a > 0 || s.b > 0);
+    if (cleanSets.length === 0) {
+      throw new Error('Vul minstens 1 setscore in.');
+    }
+    const safeA = Math.max(0, Math.min(60, cleanSets.reduce((sum, s) => sum + s.a, 0)));
+    const safeB = Math.max(0, Math.min(60, cleanSets.reduce((sum, s) => sum + s.b, 0)));
+    const saved = {
+      id: match.id || uid('cm'),
+      playedAt: match.playedAt,
+      playerAId: match.playerAId,
+      playerBId: match.playerBId,
+      scoreA: safeA,
+      scoreB: safeB,
+      sets: cleanSets,
+      createdBy: match.createdBy || null,
+    };
+
+    const sb = await getSupabase();
+    if (sb) {
+      const { error } = await sb.from('casual_matches').upsert({
+        id: saved.id,
+        played_at: saved.playedAt,
+        player_a_id: saved.playerAId,
+        player_b_id: saved.playerBId,
+        score_a: saved.scoreA,
+        score_b: saved.scoreB,
+        sets: saved.sets,
+        created_by: saved.createdBy,
+      });
+      if (error) {
+        if (/casual_matches|does not exist|schema cache|42P01|PGRST205/i.test(`${error.code || ''} ${error.message || ''}`)) {
+          throw new Error('De tabel casual_matches bestaat nog niet in Supabase. Voer eerst supabase/casual-matches.sql uit.');
+        }
+        throw error;
+      }
+    }
+
+    if (!Array.isArray(state.casualMatches)) state.casualMatches = [];
+    const idx = state.casualMatches.findIndex((x) => x.id === saved.id);
+    if (idx >= 0) state.casualMatches[idx] = { ...state.casualMatches[idx], ...saved };
+    else state.casualMatches.unshift(saved);
+    state.casualMatches.sort((a, b) => String(b.playedAt || '').localeCompare(String(a.playedAt || '')));
+    if (!sb) saveLocalState(state);
+    return saved;
+  },
+
+  async deleteCasualMatch(state, matchId) {
+    const sb = await getSupabase();
+    if (sb) {
+      const { error } = await sb.from('casual_matches').delete().eq('id', matchId);
+      if (error) {
+        if (/casual_matches|does not exist|schema cache|42P01|PGRST205/i.test(`${error.code || ''} ${error.message || ''}`)) {
+          throw new Error('De tabel casual_matches bestaat nog niet in Supabase. Voer eerst supabase/casual-matches.sql uit.');
+        }
+        throw error;
+      }
+    }
+    state.casualMatches = (state.casualMatches || []).filter((m) => m.id !== matchId);
     if (!sb) saveLocalState(state);
   },
 };
