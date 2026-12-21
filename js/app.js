@@ -53,6 +53,7 @@ import {
   getCurrentUser,
   getPlayersMap,
   getSelectedMatchday,
+  isAppStandalone,
   isHomeFabVisible,
   toFriendlyError,
   urlBase64ToUint8Array,
@@ -149,6 +150,9 @@ const ui = {
   lastVisibilitySyncAt: 0,
   lastModalTriggerSelector: null,
   pushSubscribed: false,
+  isStandalone: isAppStandalone(),
+  canNativeInstall: false,
+  showInstallHelp: false,
 
   // Handmatig spelers wisselen
   swapRoundNumber: null,
@@ -546,6 +550,22 @@ async function init() {
     render();
   });
 
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    ui.canNativeInstall = true;
+    if (ui.modal?.type === 'settings') render();
+  });
+
+  window.addEventListener('appinstalled', () => {
+    deferredInstallPrompt = null;
+    ui.canNativeInstall = false;
+    ui.isStandalone = true;
+    ui.showInstallHelp = false;
+    showToast('De Beekers is geïnstalleerd!');
+    if (ui.modal?.type === 'settings') render();
+  });
+
   document.addEventListener('visibilitychange', () => {
     const now = Date.now();
     if (document.visibilityState === 'visible') {
@@ -710,6 +730,8 @@ function bindShellEvents() {
     render();
   });
 }
+
+let deferredInstallPrompt = null;
 
 // ============================================================
 // Tennisbal -> Mac "Genie in a bottle" animatie voor Losse Enkel
@@ -1925,6 +1947,29 @@ function bindAppEvents({ bindMain = true, bindModal = true } = {}) {
       render();
     })
   );
+
+  // App installeren (Android/Chrome native prompt + iOS Safari uitleg in één knop)
+  bindOnce(document.getElementById('btn-install-app'), 'click', async () => {
+    if (deferredInstallPrompt) {
+      try {
+        deferredInstallPrompt.prompt();
+        const choice = await deferredInstallPrompt.userChoice;
+        if (choice?.outcome === 'accepted') {
+          ui.showInstallHelp = false;
+          showToast('De Beekers wordt geïnstalleerd...');
+        }
+      } catch {
+        ui.showInstallHelp = true;
+      } finally {
+        deferredInstallPrompt = null;
+        ui.canNativeInstall = false;
+        render();
+      }
+      return;
+    }
+    ui.showInstallHelp = !ui.showInstallHelp;
+    render();
+  });
 
   // Push notifications
   bindOnce(document.getElementById('btn-enable-push'), 'click', () =>

@@ -64,6 +64,23 @@ export function getPlayersMap(state) {
   return new Map((state?.players || []).map((p) => [p.id, p]));
 }
 
+export function isAppStandalone() {
+  if (typeof window === 'undefined') return false;
+  return Boolean(
+    window.matchMedia?.('(display-mode: standalone)').matches ||
+      window.navigator?.standalone === true
+  );
+}
+
+export function isIOSDevice() {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  return (
+    /iPad|iPhone|iPod/.test(ua) ||
+    (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1)
+  );
+}
+
 export function isDoublesMatch(m) {
   return (m?.teamAIds?.length || 0) === 2 && (m?.teamBIds?.length || 0) === 2;
 }

@@ -27,6 +27,8 @@ import {
   getPlayersMap,
   getSelectedMatchday,
   initials,
+  isAppStandalone,
+  isIOSDevice,
   requiresCasualConfirmation,
   safeHexColor,
   safeTennisStatsId,
@@ -499,6 +501,8 @@ export function renderModal(ui) {
     const syncTime = ui.state.lastSyncedAt
       ? new Date(ui.state.lastSyncedAt).toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit' })
       : '—';
+    const isStandalone = Boolean(ui.isStandalone ?? isAppStandalone());
+    const isIOS = Boolean(ui.isIOS ?? isIOSDevice());
 
     return `
       <div class="modal-backdrop" id="modal-backdrop">
@@ -576,6 +580,45 @@ export function renderModal(ui) {
                 return `<button class="theme-btn ${active ? 'active' : ''}" data-set-zoom-lock="${val}" aria-pressed="${active}">${label}</button>`;
               }).join('')}
             </div>
+          </div>
+
+          <div class="settings-section-sm">
+            <div class="list-card-top mb-6">
+              <div class="section-label">App installeren</div>
+              <span class="tag ${isStandalone ? 'tag-green' : 'tag-neutral'}">
+                ${isStandalone ? 'Geïnstalleerd' : 'Web-app'}
+              </span>
+            </div>
+            ${isStandalone ? `
+              <p class="muted text-xs m-0">
+                De Beekers staat op je beginscherm en opent als app.
+              </p>
+            ` : `
+              <p class="muted text-xs mb-8">
+                Zet De Beekers op je beginscherm voor snelle toegang${isIOS ? ' en maandag-meldingen' : ' als echte app'}.
+              </p>
+              <button type="button" class="btn btn-green btn-sm btn-with-icon" id="btn-install-app">
+                ${ICONS.download} App installeren
+              </button>
+              ${ui.showInstallHelp ? `
+                <div class="install-help-box mt-8" role="region" aria-label="Installatie-instructies">
+                  ${isIOS ? `
+                    <strong>Op iPhone / iPad (Safari):</strong>
+                    <ol>
+                      <li>Tik onderaan op het <strong>Deel-icoon</strong> (vierkantje met pijl omhoog).</li>
+                      <li>Kies <strong>Zet op beginscherm</strong>.</li>
+                      <li>Tik rechtsboven op <strong>Voeg toe</strong>.</li>
+                    </ol>
+                  ` : `
+                    <strong>Op Android / browser:</strong>
+                    <ol>
+                      <li>Tik rechtsboven in je browser op het menu (<strong>⋮</strong>).</li>
+                      <li>Kies <strong>App installeren</strong> of <strong>Toevoegen aan startscherm</strong>.</li>
+                    </ol>
+                  `}
+                </div>
+              ` : ''}
+            `}
           </div>
 
           <div class="settings-section-sm">

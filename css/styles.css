@@ -2127,6 +2127,36 @@ body.has-modal {
   border-top: 3px solid var(--rg-clay);
 }
 
+.btn-with-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.btn-with-icon svg.icon {
+  width: 15px;
+  height: 15px;
+}
+
+.install-help-box {
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: var(--rg-bg);
+  border: 1px solid var(--rg-line);
+  color: var(--rg-ink);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.install-help-box ol {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+
+.install-help-box li + li {
+  margin-top: 3px;
+}
+
 .modal-header-sticky {
   position: sticky;
   top: -20px;

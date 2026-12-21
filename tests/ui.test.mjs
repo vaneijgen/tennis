@@ -460,6 +460,16 @@ test('Alle 6 modals renderen schoon en escapen vijandige payloads', () => {
   assert.match(settingsHtml, /data-set-zoom-lock="off"/);
   assert.match(settingsHtml, /tennisstats\.be\/speler\/1026569/);
   assert.equal(settingsHtml.includes('tennisstats.be/speler/123'), false);
+  // Installeren-knop (iOS + Android in één knop)
+  assert.match(settingsHtml, /id="btn-install-app"/);
+  const settingsInstalledHtml = renderModal({ ...ui, isStandalone: true, modal: { type: 'settings', payload: {} } });
+  assert.match(settingsInstalledHtml, /Geïnstalleerd/);
+  assert.equal(settingsInstalledHtml.includes('id="btn-install-app"'), false);
+  const settingsIosHelpHtml = renderModal({ ...ui, isStandalone: false, isIOS: true, showInstallHelp: true, modal: { type: 'settings', payload: {} } });
+  assert.match(settingsIosHelpHtml, /Op iPhone \/ iPad \(Safari\)/);
+  assert.match(settingsIosHelpHtml, /Zet op beginscherm/);
+  const settingsAndroidHelpHtml = renderModal({ ...ui, isStandalone: false, isIOS: false, showInstallHelp: true, modal: { type: 'settings', payload: {} } });
+  assert.match(settingsAndroidHelpHtml, /Op Android \/ browser/);
 
   // Player profile modal renders KPIs, back button, valid tennisstats link and H2H
   const profileHtml = renderModal({ ...ui, modal: { type: 'playerProfile', payload: { playerId: 'safe-1', history: [ui.currentUserId] } } });
