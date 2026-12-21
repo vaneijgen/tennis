@@ -131,6 +131,7 @@ const ui = {
   state: null,
   currentUserId: null,
   activeTab: 'woensdag',
+  fantasySubTab: 'ploeg',
   competitieSubTab: 'tennis',
   statsSubTab: 'hof',
   selectedMatchdayId: null,
@@ -710,11 +711,13 @@ function render({ scrollTop = false, scrollBehavior = 'smooth' } = {}) {
     ui.currentUserId && lastRenderedTab && lastRenderedTab !== ui.activeTab
   );
   const currentSubTabKey =
-    ui.activeTab === 'competitie'
-      ? `competitie:${ui.competitieSubTab}`
-      : ui.activeTab === 'stats'
-        ? `stats:${ui.statsSubTab}`
-        : null;
+    ui.activeTab === 'fantasy'
+      ? `fantasy:${ui.fantasySubTab}`
+      : ui.activeTab === 'competitie'
+        ? `competitie:${ui.competitieSubTab}`
+        : ui.activeTab === 'stats'
+          ? `stats:${ui.statsSubTab}`
+          : null;
   const shouldAnimateSubTab = Boolean(
     ui.currentUserId &&
       !shouldAnimateTab &&
@@ -1252,7 +1255,10 @@ function bindAppEvents({ bindMain = true, bindModal = true } = {}) {
   );
 
   function switchSubTab(group, nextKey, { focus = false } = {}) {
-    if (group === 'competitie' && ui.competitieSubTab !== nextKey) {
+    if (group === 'fantasy' && ui.fantasySubTab !== nextKey) {
+      ui.fantasySubTab = nextKey;
+      render();
+    } else if (group === 'competitie' && ui.competitieSubTab !== nextKey) {
       ui.competitieSubTab = nextKey;
       render();
     } else if (group === 'stats' && ui.statsSubTab !== nextKey) {

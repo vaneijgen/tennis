@@ -806,6 +806,12 @@ body.is-login {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  transition: color 0.15s ease, opacity 0.15s ease;
+}
+
+.matchday-trigger-title.is-closed {
+  color: var(--rg-muted);
+  opacity: 0.72;
 }
 
 .matchday-status-dot {

@@ -110,6 +110,7 @@ function makeHostileUi() {
     },
     currentUserId: evilId,
     activeTab: 'woensdag',
+    fantasySubTab: 'ploeg',
     competitieSubTab: 'tennis',
     statsSubTab: 'hof',
     selectedMatchdayId: matchdays[0].id,
@@ -158,9 +159,10 @@ test('Alle views escapen vijandige speler-/datum-/award-invoer (XSS & attribute 
   assertNoUnescapedInjection(woensdagHtml, 'Woensdag tab');
   assert.match(woensdagHtml, /id="btn-open-matchday-picker"/);
   assert.match(woensdagHtml, /aria-haspopup="dialog"/);
-  // Date selector shows only the date and colors the calendar icon (closed/completed => greyed out)
+  // Date selector shows only the date and greys out icon + date for closed/completed dates
   assert.equal(woensdagHtml.includes('matchday-trigger-meta'), false);
   assert.match(woensdagHtml, /class="matchday-trigger-icon is-closed"/);
+  assert.match(woensdagHtml, /class="matchday-trigger-title is-closed"/);
   assert.match(woensdagHtml, /id="btn-new-matchday"/);
   assert.match(woensdagHtml, /Nieuwe speeldag/);
   assert.equal(woensdagHtml.includes('+ Woensdag'), false);
@@ -171,7 +173,7 @@ test('Alle views escapen vijandige speler-/datum-/award-invoer (XSS & attribute 
   assert.match(woensdagHtml, /Compleet/);
   assert.match(woensdagHtml, /class="court-vs-btn"/);
   assert.match(woensdagHtml, /class="court-arena">Philippe-Chatrier<\/div>/);
-  assert.match(woensdagHtml, /Delta 10/);
+  assert.match(woensdagHtml, /aria-label="Delta 10">Δ 10</);
   assert.equal(woensdagHtml.includes('Topbalans'), false);
 
   // Buiten wisselmodus zijn spelersnamen op courts aanklikbaar voor profiel
@@ -190,12 +192,34 @@ test('Alle views escapen vijandige speler-/datum-/award-invoer (XSS & attribute 
 
   const fantasyHtml = renderFantasyTab(ui);
   assertNoUnescapedInjection(fantasyHtml, 'Fantasy tab');
+  assert.match(fantasyHtml, /<h2 class="subnav-title">Fantasy<\/h2>/);
+  assert.match(fantasyHtml, /id="subtab-fantasy-ploeg"[^>]*aria-selected="true"/);
+  assert.match(fantasyHtml, /id="subtab-fantasy-ploegen"[^>]*aria-selected="false"/);
+  assert.match(fantasyHtml, /id="subtab-fantasy-klassement"[^>]*aria-selected="false"/);
   assert.match(fantasyHtml, /id="btn-open-matchday-picker"/);
+  assert.match(fantasyHtml, /Jouw Fantasy Ploeg/);
   assert.equal(fantasyHtml.includes('rules-full-grid'), false);
+  assert.equal(fantasyHtml.includes('Fantasy Klassement'), false);
 
-  // Fantasy open state shows sticky save bar & hides non-attending players behind toggle
+  const fantasyPloegenHtml = renderFantasyTab({ ...ui, fantasySubTab: 'ploegen' });
+  assertNoUnescapedInjection(fantasyPloegenHtml, 'Fantasy ploegen');
+  assert.match(fantasyPloegenHtml, /id="subtab-fantasy-ploegen"[^>]*aria-selected="true"/);
+  assert.match(fantasyPloegenHtml, /Ploegen \(1\)/);
+  assert.equal(fantasyPloegenHtml.includes('Jouw Fantasy Ploeg'), false);
+  assert.equal(fantasyPloegenHtml.includes('fantasy-sticky-bar'), false);
+
+  const fantasyKlassementHtml = renderFantasyTab({ ...ui, fantasySubTab: 'klassement' });
+  assertNoUnescapedInjection(fantasyKlassementHtml, 'Fantasy klassement');
+  assert.match(fantasyKlassementHtml, /id="subtab-fantasy-klassement"[^>]*aria-selected="true"/);
+  assert.match(fantasyKlassementHtml, /Fantasy Klassement/);
+  assert.equal(fantasyKlassementHtml.includes('Jouw Fantasy Ploeg'), false);
+  assert.equal(fantasyKlassementHtml.includes('btn-open-matchday-picker'), false);
+  assert.equal(fantasyKlassementHtml.includes('fantasy-sticky-bar'), false);
+
+  // Fantasy open state shows sticky save bar on Ploeg & hides non-attending players behind toggle
   const fantasyOpenHtml = renderFantasyTab({
     ...ui,
+    fantasySubTab: 'ploeg',
     state: {
       ...ui.state,
       players: [
@@ -209,6 +233,7 @@ test('Alle views escapen vijandige speler-/datum-/award-invoer (XSS & attribute 
     draftCaptainId: null,
   });
   assert.match(fantasyOpenHtml, /class="matchday-trigger-icon is-open"/);
+  assert.match(fantasyOpenHtml, /class="matchday-trigger-title is-open"/);
   assert.equal(fantasyOpenHtml.includes('matchday-trigger-meta'), false);
   assert.match(fantasyOpenHtml, /class="fantasy-sticky-bar"/);
   assert.match(fantasyOpenHtml, /id="btn-save-fantasy"/);
@@ -219,23 +244,33 @@ test('Alle views escapen vijandige speler-/datum-/award-invoer (XSS & attribute 
   assertNoUnescapedInjection(standHtml, 'Stand tab');
   assert.match(standHtml, /class="is-me-row"/);
 
-  // Competitie tab: pill navigation (Tennis / Fantasy / Interclub)
+  // Competitie tab: pill navigation (Tennis / Interclub)
   const compTennisHtml = renderCompetitieTab({ ...ui, competitieSubTab: 'tennis' });
   assertNoUnescapedInjection(compTennisHtml, 'Competitie tennis');
   assert.match(compTennisHtml, /<h2 class="subnav-title">Competitie<\/h2>/);
   assert.match(compTennisHtml, /id="subtab-competitie-tennis"[^>]*aria-selected="true"/);
-  assert.match(compTennisHtml, /id="subtab-competitie-fantasy"[^>]*aria-selected="false"/);
   assert.match(compTennisHtml, /id="subtab-competitie-interclub"[^>]*aria-selected="false"/);
+  assert.equal(compTennisHtml.includes('subtab-competitie-fantasy'), false);
+  assert.match(compTennisHtml, /<div class="section-label">On the court<\/div>/);
+  assert.equal(compTennisHtml.includes('Op het gravel'), false);
   assert.match(compTennisHtml, /Tennis Klassement/);
+  assert.match(compTennisHtml, /Bert/); // guest who played a match is visible
   assert.equal(compTennisHtml.includes('Fantasy Klassement'), false);
   assert.equal(compTennisHtml.includes('Heren 35 - 3'), false);
 
-  const compFantasyHtml = renderCompetitieTab({ ...ui, competitieSubTab: 'fantasy' });
-  assertNoUnescapedInjection(compFantasyHtml, 'Competitie fantasy');
-  assert.match(compFantasyHtml, /id="subtab-competitie-fantasy"[^>]*aria-selected="true"/);
-  assert.match(compFantasyHtml, /Fantasy Klassement/);
-  assert.equal(compFantasyHtml.includes('Tennis Klassement'), false);
-  assert.equal(compFantasyHtml.includes('Heren 35 - 3'), false);
+  // Guests who have not played a match yet are hidden from Tennis Klassement
+  const compTennisNoGuestHtml = renderCompetitieTab({
+    ...ui,
+    competitieSubTab: 'tennis',
+    state: {
+      ...ui.state,
+      players: [
+        ...ui.state.players,
+        { id: 'guest-0', name: 'Ongebruikte Gast', shortName: 'Ongebruikt', points: 10, isReplacement: true, avatarColor: '#5A6962' },
+      ],
+    },
+  });
+  assert.equal(compTennisNoGuestHtml.includes('Ongebruikt'), false);
 
   const compInterclubHtml = renderCompetitieTab({ ...ui, competitieSubTab: 'interclub', interclubMatches: [] });
   assertNoUnescapedInjection(compInterclubHtml, 'Competitie interclub');
