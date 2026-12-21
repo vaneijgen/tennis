@@ -1622,7 +1622,6 @@ body.is-login {
 .attendance-name.is-no {
   color: var(--rg-muted);
   font-weight: 500;
-  text-decoration: line-through;
   opacity: 0.78;
 }
 
