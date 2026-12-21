@@ -720,6 +720,8 @@ function render({ scrollTop = false, scrollBehavior = 'smooth' } = {}) {
 
   document.documentElement?.classList.toggle('has-modal', hasModal);
   document.body?.classList.toggle('has-modal', hasModal);
+  document.documentElement?.classList.toggle('is-login', !ui.currentUserId);
+  document.body?.classList.toggle('is-login', !ui.currentUserId);
 
   const focusSelector = captureFocusDescriptor();
   const prevWinScroll = typeof window !== 'undefined' ? window.scrollY : 0;

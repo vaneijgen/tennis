@@ -466,11 +466,17 @@ svg.icon {
 /* ============================================================
    LOGIN & PIN SCREEN
    ============================================================ */
+html.is-login,
+body.is-login {
+  background: var(--rg-green);
+}
+
 .login-page {
   min-height: 100vh;
+  min-height: 100dvh;
   background: var(--rg-green);
   color: #fff;
-  padding: calc(32px + env(safe-area-inset-top, 0px)) 16px 40px;
+  padding: calc(16px + env(safe-area-inset-top, 0px)) 14px calc(24px + env(safe-area-inset-bottom, 0px));
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -478,21 +484,42 @@ svg.icon {
 
 .login-hero {
   text-align: center;
-  margin-bottom: 22px;
+  margin-bottom: 18px;
+}
+
+.login-hero-compact {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  text-align: left;
+  margin-bottom: 14px;
+}
+
+.login-hero-text {
+  display: flex;
+  flex-direction: column;
 }
 
 .login-logo {
-  width: 108px;
-  height: 108px;
+  width: 96px;
+  height: 96px;
   object-fit: contain;
   display: block;
   margin: 0 auto 6px;
 }
 
+.login-logo-compact {
+  width: 56px;
+  height: 56px;
+  margin: 0;
+  flex-shrink: 0;
+}
+
 .login-hero p {
   margin: 0;
-  color: rgba(255, 255, 255, 0.78);
-  font-size: 13px;
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 12.5px;
 }
 
 .login-box {
@@ -501,15 +528,31 @@ svg.icon {
   background: var(--rg-surface);
   color: var(--rg-ink);
   border-radius: 16px;
-  padding: 22px;
+  padding: 20px;
   border-top: 3px solid var(--rg-clay);
+}
+
+.login-box-compact {
+  padding: 15px 14px 16px;
+}
+
+.login-box-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 .player-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
   margin-top: 12px;
+}
+
+.player-grid-compact {
+  gap: 7px;
+  margin-top: 10px;
 }
 
 .player-tile {
@@ -521,7 +564,13 @@ svg.icon {
   border: 1px solid var(--rg-line);
   background: #fff;
   text-align: left;
-  transition: border-color 0.12s, background 0.12s;
+  min-width: 0;
+  transition: border-color 0.12s, background 0.12s, transform 0.1s;
+}
+
+.player-tile-compact {
+  gap: 8px;
+  padding: 8px 9px;
 }
 
 .player-tile:hover {
@@ -529,16 +578,53 @@ svg.icon {
   background: var(--rg-clay-soft);
 }
 
+.player-tile:active {
+  transform: scale(0.98);
+}
+
+.player-tile-info {
+  min-width: 0;
+  flex: 1;
+}
+
 .player-tile-name {
-  font-weight: 600;
-  font-size: 13.5px;
+  font-weight: 700;
+  font-size: 12.5px;
   line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .player-tile-meta {
-  font-size: 11px;
+  font-size: 10.5px;
   color: var(--rg-muted);
-  margin-top: 2px;
+  margin-top: 1px;
+  white-space: nowrap;
+}
+
+.login-guests-section {
+  margin-top: 12px;
+  padding-top: 11px;
+  border-top: 1px dashed var(--rg-line);
+}
+
+.login-guests-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.player-tile-guest {
+  border-style: dashed;
+  border-color: rgba(194, 84, 45, 0.45);
+  background: var(--rg-bg);
+}
+
+.player-tile-guest .player-tile-meta {
+  color: var(--rg-clay-dark);
+  font-weight: 600;
 }
 
 /* PIN Keypad */
@@ -3060,6 +3146,13 @@ details.breakdown-details summary::-webkit-details-marker {
   :root:not([data-theme="light"]) .award-player-chip.is-selected {
     color: #A6E8CF;
   }
+  :root:not([data-theme="light"]) .player-tile-guest {
+    background: var(--rg-bg);
+    border-color: rgba(242, 154, 124, 0.45);
+  }
+  :root:not([data-theme="light"]) .player-tile-guest .player-tile-meta {
+    color: #F29A7C;
+  }
   :root:not([data-theme="light"]) .fantasy-sticky-bar {
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
   }
@@ -3067,6 +3160,13 @@ details.breakdown-details summary::-webkit-details-marker {
 
 :root[data-theme="dark"] .award-player-chip.is-selected {
   color: #A6E8CF;
+}
+:root[data-theme="dark"] .player-tile-guest {
+  background: var(--rg-bg);
+  border-color: rgba(242, 154, 124, 0.45);
+}
+:root[data-theme="dark"] .player-tile-guest .player-tile-meta {
+  color: #F29A7C;
 }
 :root[data-theme="dark"] .fantasy-sticky-bar {
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);

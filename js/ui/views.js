@@ -80,20 +80,27 @@ export function renderLoginScreen(ui) {
 
   return `
     <div class="login-page">
-      <div class="login-hero">
-        <img src="./assets/logo-beekers.png" alt="De Beekers" class="login-logo" />
-        <h1 class="login-title">DE BEEKERS</h1>
-        <p>${escapeHtml(CONFIG.APP_SUBTITLE)}</p>
+      <div class="login-hero login-hero-compact">
+        <img src="./assets/logo-beekers.png" alt="De Beekers" class="login-logo login-logo-compact" />
+        <div class="login-hero-text">
+          <h1 class="login-title">DE BEEKERS</h1>
+          <p>${escapeHtml(CONFIG.APP_SUBTITLE)}</p>
+        </div>
       </div>
-      <div class="login-box">
-        <div class="section-label">Aanmelden</div>
-        <h2 class="title-lg mt-2">Wie ben jij?</h2>
+      <div class="login-box login-box-compact">
+        <div class="login-box-head">
+          <div>
+            <div class="section-label">Aanmelden</div>
+            <h2 class="title-lg mt-2">Wie ben jij?</h2>
+          </div>
+          <span class="tag tag-green tag-mini">${corePlayers.length} spelers</span>
+        </div>
 
-        <div class="player-grid">
+        <div class="player-grid player-grid-compact">
           ${corePlayers.map((p) => `
-            <button class="player-tile" data-login-player="${escapeHtml(p.id)}">
-              <span class="avatar" style="background:${safeHexColor(p.avatarColor)}" aria-hidden="true">${initials(p.name)}</span>
-              <div>
+            <button type="button" class="player-tile player-tile-compact" data-login-player="${escapeHtml(p.id)}">
+              <span class="avatar avatar-sm" style="background:${safeHexColor(p.avatarColor)}" aria-hidden="true">${initials(p.name)}</span>
+              <div class="player-tile-info">
                 <div class="player-tile-name">${escapeHtml(p.name)}</div>
                 <div class="player-tile-meta">${p.points} ptn</div>
               </div>
@@ -101,20 +108,25 @@ export function renderLoginScreen(ui) {
           `).join('')}
         </div>
 
-        <div class="section-divider">
-          <div class="section-label mb-8">Gasten</div>
-          <div class="player-grid mt-0">
-            ${guests.map((p) => `
-              <button class="player-tile" data-login-player="${escapeHtml(p.id)}">
-                <span class="avatar" style="background:${safeHexColor(p.avatarColor)}" aria-hidden="true">${initials(p.name)}</span>
-                <div>
-                  <div class="player-tile-name">${escapeHtml(p.name)}</div>
-                  <div class="player-tile-meta">${p.points} ptn</div>
-                </div>
-              </button>
-            `).join('')}
+        ${guests.length > 0 ? `
+          <div class="login-guests-section">
+            <div class="login-guests-head">
+              <span class="section-label">Gasten</span>
+              <span class="tag tag-clay tag-mini">${guests.length}</span>
+            </div>
+            <div class="player-grid player-grid-compact mt-6">
+              ${guests.map((p) => `
+                <button type="button" class="player-tile player-tile-compact player-tile-guest" data-login-player="${escapeHtml(p.id)}">
+                  <span class="avatar avatar-sm" style="background:${safeHexColor(p.avatarColor)}" aria-hidden="true">${initials(p.name)}</span>
+                  <div class="player-tile-info">
+                    <div class="player-tile-name">${escapeHtml(p.name)}</div>
+                    <div class="player-tile-meta">Gast · ${p.points} ptn</div>
+                  </div>
+                </button>
+              `).join('')}
+            </div>
           </div>
-        </div>
+        ` : ''}
       </div>
     </div>
   `;

@@ -100,6 +100,28 @@ export const DEFAULT_PLAYERS = [
     pinHash: null,
     avatarColor: '#8E3B59',
   },
+  {
+    id: 'sam',
+    name: 'Sam Aerts',
+    shortName: 'Sam',
+    points: 10,
+    tennisstatsId: '947842',
+    isReplacement: true,
+    isAdmin: false,
+    pinHash: null,
+    avatarColor: '#4A6FA5',
+  },
+  {
+    id: 'stef',
+    name: 'Stef Paredis',
+    shortName: 'Stef',
+    points: 35,
+    tennisstatsId: '929231',
+    isReplacement: true,
+    isAdmin: false,
+    pinHash: null,
+    avatarColor: '#7A5C38',
+  },
 ];
 
 export const FUNNY_AWARDS = [

@@ -34,7 +34,7 @@ import { exportStateBackup, hashPinLocal, store } from '../js/store.js';
 const CORE_8 = DEFAULT_PLAYERS.filter((p) => !p.isReplacement);
 const PLAYERS_MAP = new Map(DEFAULT_PLAYERS.map((p) => [p.id, p]));
 
-test('Schone start: geen geschiedenis, Katleen 55 ptn, Sam verwijderd', () => {
+test('Schone start: geen geschiedenis, vaste gasten Katleen (55), Stef (35) & Sam (10)', () => {
   const seed = createSeedState();
   assert.equal(seed.matches.length, 0);
   assert.equal(seed.fantasyPicks.length, 0);
@@ -47,7 +47,17 @@ test('Schone start: geen geschiedenis, Katleen 55 ptn, Sam verwijderd', () => {
   const katleen = seed.players.find((p) => p.id === 'katleen');
   assert.ok(katleen, 'Katleen Swennen moet aanwezig zijn');
   assert.equal(katleen.points, 55);
-  assert.equal(seed.players.find((p) => p.id === 'sam'), undefined, 'Sam moet verwijderd zijn');
+  assert.equal(katleen.tennisstatsId, '954486');
+  const sam = seed.players.find((p) => p.id === 'sam');
+  assert.ok(sam, 'Sam Aerts moet aanwezig zijn');
+  assert.equal(sam.points, 10);
+  assert.equal(sam.tennisstatsId, '947842');
+  assert.equal(sam.isReplacement, true);
+  const stef = seed.players.find((p) => p.id === 'stef');
+  assert.ok(stef, 'Stef Paredis moet aanwezig zijn');
+  assert.equal(stef.points, 35);
+  assert.equal(stef.tennisstatsId, '929231');
+  assert.equal(stef.isReplacement, true);
 });
 
 test('Shuffler vormt altijd 2 courts met 8 unieke spelers en zet NOOIT 5+3 tegen 40+30', () => {
@@ -278,7 +288,7 @@ test('Fantasy Scout & WhatsApp formatters werken met gespeelde wedstrijden', () 
 
   const stats = computePlayerStats(DEFAULT_PLAYERS, matches, picks, awards);
   const funny = computeFunnyHighlights(stats);
-  assert.equal(stats.length, 9);
+  assert.equal(stats.length, DEFAULT_PLAYERS.length);
   assert.ok(funny.length >= 8);
 });
 
