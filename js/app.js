@@ -1375,17 +1375,25 @@ function bindAppEvents({ bindMain = true, bindModal = true } = {}) {
         if (!md) return;
         const pid = btn.dataset.toggleAttend;
         const isYes = md.attendingPlayerIds.includes(pid);
-        await setPlayerRsvp(md, pid, isYes ? 'no' : 'yes');
+        const result = await setPlayerRsvp(md, pid, isYes ? 'no' : 'yes');
+        if (result.autoShuffled && ui.modal?.type === 'addGuest') {
+          ui.modal = null;
+        }
         render();
       })
     );
   });
 
-  // Gast toevoegen modal
+  // Gast toevoegen / kiezen modal
   bindOnce(document.getElementById('btn-open-guest-modal'), 'click', () => {
+    ui.lastModalTriggerSelector = captureFocusDescriptor();
     ui.modal = { type: 'addGuest', payload: {} };
     render();
-    document.getElementById('guest-name-input')?.focus();
+    const hasExistingGuests =
+      Boolean(getSelectedMatchday(ui)) && ui.state.players.some((p) => p.isReplacement);
+    if (!hasExistingGuests) {
+      document.getElementById('guest-name-input')?.focus();
+    }
   });
 
   bindOnce(document.getElementById('btn-confirm-add-guest'), 'click', () =>

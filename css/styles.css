@@ -549,11 +549,11 @@ body.has-modal .fab-enkel {
   border: 1px solid var(--rg-line);
   border-left: 3px solid var(--rg-clay);
   border-radius: var(--radius);
-  padding: 16px 18px;
+  padding: 12px 14px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
+  gap: 10px;
   flex-wrap: wrap;
 }
 
@@ -590,7 +590,7 @@ body.has-modal .fab-enkel {
   background: var(--rg-green-soft);
   border-color: rgba(15, 76, 58, 0.22);
   border-left: 3px solid var(--rg-green);
-  padding: 10px 14px;
+  padding: 8px 12px;
   gap: 10px;
   flex-wrap: nowrap;
 }
@@ -1421,26 +1421,46 @@ body.is-login {
 }
 
 .attendance-card {
-  padding: 14px 16px;
+  padding: 10px 12px;
 }
 
 .attendance-header {
-  margin-bottom: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+
+.attendance-header-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.attendance-count {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--rg-ink);
+  font-variant-numeric: tabular-nums;
 }
 
 .attendance-summary {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 3px;
 }
 
 .attendance-row {
   display: grid;
-  grid-template-columns: 82px minmax(0, 1fr);
+  grid-template-columns: 72px minmax(0, 1fr);
   align-items: baseline;
-  gap: 8px;
-  font-size: 13px;
-  line-height: 1.5;
+  gap: 6px;
+  font-size: 12.5px;
+  line-height: 1.4;
 }
 
 .attendance-label {
@@ -1486,7 +1506,7 @@ body.is-login {
 
 .attendance-name {
   display: inline;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
   color: var(--rg-ink);
   border-radius: 5px;
@@ -1577,19 +1597,51 @@ body.is-login {
 .guest-add-link {
   display: inline-flex;
   align-items: center;
-  padding: 4px 9px;
+  gap: 3px;
+  padding: 3px 9px;
   border-radius: 999px;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 600;
   color: var(--rg-clay-dark);
   border: 1px dashed rgba(194, 84, 45, 0.5);
   background: transparent;
+  white-space: nowrap;
+  flex-shrink: 0;
   transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.guest-count-hint {
+  font-weight: 500;
+  opacity: 0.78;
 }
 
 .guest-add-link:hover {
   background: var(--rg-clay-soft);
   border-color: var(--rg-clay);
+}
+
+.guest-modal-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.guest-modal-section {
+  margin-bottom: 4px;
+}
+
+.guest-modal-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.guest-modal-divider {
+  height: 1px;
+  background: var(--rg-line);
+  margin: 14px 0 12px;
 }
 
 .attendance-list {
@@ -1768,7 +1820,7 @@ body.is-login {
 
 .score-pill {
   background: #fff;
-  color: var(--rg-ink);
+  color: #16211D;
   font-family: 'Barlow Condensed', sans-serif;
   font-size: 24px;
   font-weight: 800;
@@ -1810,7 +1862,7 @@ body.is-login {
 
 .btn-court {
   background: rgba(255, 255, 255, 0.94);
-  color: var(--rg-clay-dark);
+  color: #9F4120;
   font-weight: 700;
   font-size: 12px;
   padding: 6px 11px;
@@ -2481,8 +2533,13 @@ body.is-busy .player-chip {
 .privacy-note { font-size: 11px; margin: 4px 0 0; }
 
 /* Theme tokens: supports explicit data-theme="light|dark" OR OS default (system) */
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
+    color-scheme: dark;
     --rg-bg: #0F1714;
     --rg-surface: #18231F;
     --rg-ink: #F2EFEA;
@@ -2506,6 +2563,22 @@ body.is-busy .player-chip {
     color: var(--rg-ink);
   }
 
+  :root:not([data-theme="light"]) .btn-outline:hover:not(:disabled),
+  :root:not([data-theme="light"]) .preset-btn:hover {
+    border-color: #5EC4A2;
+    color: #7ED4B7;
+  }
+  :root:not([data-theme="light"]) .pin-dot { border-color: #5EC4A2; }
+  :root:not([data-theme="light"]) .pin-error,
+  :root:not([data-theme="light"]) .interclub-delete-btn:hover { color: #FF8F88; }
+  :root:not([data-theme="light"]) .scout-tip-box { border-color: rgba(247, 212, 105, 0.38); }
+  :root:not([data-theme="light"]) .award-option-card.is-selected { border-color: #E07A54; }
+  :root:not([data-theme="light"]) .cal-jump-chip:hover,
+  :root:not([data-theme="light"]) .cal-md-row.is-active,
+  :root:not([data-theme="light"]) .profile-card-clickable:hover,
+  :root:not([data-theme="light"]) .profile-rel-btn:hover,
+  :root:not([data-theme="light"]) .profile-detail-row:hover { border-color: #5EC4A2; }
+
   :root:not([data-theme="light"]) .tag-clay { color: #F4A58A; }
   :root:not([data-theme="light"]) .tag-green,
   :root:not([data-theme="light"]) .cell-win,
@@ -2523,6 +2596,7 @@ body.is-busy .player-chip {
 }
 
 :root[data-theme="dark"] {
+  color-scheme: dark;
   --rg-bg: #0F1714;
   --rg-surface: #18231F;
   --rg-ink: #F2EFEA;
@@ -2545,6 +2619,22 @@ body.is-busy .player-chip {
   background: var(--rg-surface);
   color: var(--rg-ink);
 }
+
+:root[data-theme="dark"] .btn-outline:hover:not(:disabled),
+:root[data-theme="dark"] .preset-btn:hover {
+  border-color: #5EC4A2;
+  color: #7ED4B7;
+}
+:root[data-theme="dark"] .pin-dot { border-color: #5EC4A2; }
+:root[data-theme="dark"] .pin-error,
+:root[data-theme="dark"] .interclub-delete-btn:hover { color: #FF8F88; }
+:root[data-theme="dark"] .scout-tip-box { border-color: rgba(247, 212, 105, 0.38); }
+:root[data-theme="dark"] .award-option-card.is-selected { border-color: #E07A54; }
+:root[data-theme="dark"] .cal-jump-chip:hover,
+:root[data-theme="dark"] .cal-md-row.is-active,
+:root[data-theme="dark"] .profile-card-clickable:hover,
+:root[data-theme="dark"] .profile-rel-btn:hover,
+:root[data-theme="dark"] .profile-detail-row:hover { border-color: #5EC4A2; }
 
 :root[data-theme="dark"] .tag-clay { color: #F4A58A; }
 :root[data-theme="dark"] .tag-green,
@@ -3660,11 +3750,13 @@ details.breakdown-details summary::-webkit-details-marker {
 
 @media (pointer: coarse) {
   .attendance-name {
-    padding: 3px 4px;
+    padding: 2px 3px;
   }
-  .guest-toggle-link,
-  .guest-add-link {
+  .guest-toggle-link {
     padding: 6px 11px;
+  }
+  .guest-add-link {
+    padding: 4px 10px;
   }
   .matchday-overview-link {
     padding: 8px 10px;

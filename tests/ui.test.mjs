@@ -616,6 +616,18 @@ test('Alle 6 modals renderen schoon en escapen vijandige payloads', () => {
   assert.match(rsvpHtml, /Wachten[\s\S]*Bart/);
   assert.match(rsvpHtml, /id="btn-open-guest-modal"/);
   assert.match(rsvpHtml, /data-toggle-attend="g-yes"/);
+  // Gasten staan niet meer als aparte pillenrij in het aanwezigheidsoverzicht
+  assert.equal(rsvpHtml.includes('attendance-guests-row'), false);
+  assert.match(rsvpHtml, /class="attendance-count">2\/8</);
+  assert.match(rsvpHtml, /guest-count-hint">\(1\)</);
+  // De Gasten-modal bevat zowel bestaande gasten (1-tik toggle) als het formulier voor een nieuwe gast
+  const guestModalHtml = renderModal({ ...rsvpUi, modal: { type: 'addGuest', payload: {} } });
+  assert.match(guestModalHtml, /Bestaande gasten/);
+  assert.match(guestModalHtml, /data-toggle-attend="g-yes"[^>]*aria-pressed="true"/);
+  assert.match(guestModalHtml, /Katleen Gast/);
+  assert.match(guestModalHtml, /id="guest-name-input"/);
+  assert.match(guestModalHtml, /id="guest-pts-input"/);
+  assert.match(guestModalHtml, /id="btn-confirm-add-guest"/);
   // Wanneer je jezelf op aanwezig hebt gezet: compacte bevestigingsbalk + 1-tik "Toch niet" + geen "Nog X nodig" pil
   assert.match(rsvpHtml, /class="rsvp-card is-confirmed-yes"/);
   assert.match(rsvpHtml, /Aanwezig doorgegeven/);

@@ -379,20 +379,27 @@ export function renderWoensdagTab(ui) {
 
   const attendanceCardHtml = md ? `
     <section class="card attendance-card">
-      <div class="card-header attendance-header">
-        <div>
-          <div class="section-label">Aanwezigheid</div>
-          <h2 class="card-title">${attendingCount} van 8 bevestigd</h2>
+      <div class="attendance-header">
+        <div class="attendance-header-left">
+          <span class="section-label">Aanwezigheid</span>
+          <span class="attendance-count">${attendingCount}/8</span>
+          ${canShuffle ? `
+            <span class="tag tag-green tag-mini">
+              ${attendingCount === 8
+                ? 'Compleet'
+                : attendingCount === 6
+                  ? 'dubbel + enkel'
+                  : '1 dubbel'}
+            </span>
+          ` : ''}
         </div>
-        ${canShuffle ? `
-          <span class="tag tag-green">
-            ${attendingCount === 8
-              ? 'Compleet'
-              : attendingCount === 6
-                ? '6/8 · dubbel + enkel'
-                : '4/8 · 1 dubbel'}
-          </span>
-        ` : ''}
+        <button
+          type="button"
+          class="guest-add-link"
+          id="btn-open-guest-modal"
+          aria-label="Gast toevoegen of kiezen"
+          title="Bestaande gast kiezen of nieuwe toevoegen"
+        >+ Gast${guestPlayers.length > 0 ? ` <span class="guest-count-hint">(${guestPlayers.length})</span>` : ''}</button>
       </div>
 
       <div class="attendance-summary">
@@ -455,30 +462,6 @@ export function renderWoensdagTab(ui) {
             </div>
           </div>
         ` : ''}
-      </div>
-
-      <div class="attendance-guests-row">
-        <div class="attendance-guests-list">
-          <span class="attendance-guests-label">Gasten</span>
-          ${guestPlayers.map((p) => {
-            const on = attendingIds.includes(p.id);
-            return `
-              <button
-                type="button"
-                class="guest-toggle-link ${on ? 'is-yes' : ''}"
-                data-toggle-attend="${escapeHtml(p.id)}"
-                aria-pressed="${on}"
-              >
-                <span class="attendance-dot ${on ? 'is-yes' : 'is-pending'}" aria-hidden="true"></span>
-                <span>${escapeHtml(p.name)}</span>
-                <span class="chip-pts">${p.points}</span>
-              </button>
-            `;
-          }).join('')}
-          <button type="button" class="guest-add-link" id="btn-open-guest-modal">
-            + Gast toevoegen
-          </button>
-        </div>
       </div>
     </section>
   ` : '';

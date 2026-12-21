@@ -255,11 +255,47 @@ export function renderModal(ui) {
   }
 
   if (type === 'addGuest') {
+    const md = getSelectedMatchday(ui);
+    const attendingIds = md?.attendingPlayerIds || [];
+    const guestPlayers = (ui.state.players || []).filter((p) => p.isReplacement);
+    const hasExistingSection = Boolean(md && guestPlayers.length > 0);
+    const isFull = attendingIds.length >= 8;
+
     return `
       <div class="modal-backdrop" id="modal-backdrop">
         <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title-guest">
-          <h2 class="card-title mb-4" id="modal-title-guest">Gast toevoegen</h2>
-          <p class="muted mb-14">Het puntenaantal is optioneel (standaard ${CONFIG.DEFAULT_GUEST_POINTS} ptn).</p>
+          <div class="guest-modal-header">
+            <h2 class="card-title" id="modal-title-guest">Gasten</h2>
+            ${md ? `<span class="muted text-xs">${attendingIds.length}/8 aanwezig</span>` : ''}
+          </div>
+
+          ${hasExistingSection ? `
+            <div class="guest-modal-section">
+              <div class="section-label mb-6">Bestaande gasten</div>
+              <div class="guest-modal-list">
+                ${guestPlayers.map((p) => {
+                  const on = attendingIds.includes(p.id);
+                  return `
+                    <button
+                      type="button"
+                      class="guest-toggle-link ${on ? 'is-yes' : ''}"
+                      data-toggle-attend="${escapeHtml(p.id)}"
+                      aria-pressed="${on}"
+                    >
+                      <span class="attendance-dot ${on ? 'is-yes' : 'is-pending'}" aria-hidden="true"></span>
+                      <span>${escapeHtml(p.name)}</span>
+                      <span class="chip-pts">${escapeHtml(p.points)}</span>
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+              ${isFull ? `<p class="muted text-xs mt-8">Er zijn al 8 spelers aanwezig. Tik op een aanwezige gast om te verwijderen.</p>` : ''}
+            </div>
+            <div class="guest-modal-divider"></div>
+          ` : ''}
+
+          <div class="section-label mb-4">${hasExistingSection ? 'Nieuwe gast toevoegen' : 'Gast toevoegen'}</div>
+          <p class="muted text-xs mb-10">Punten zijn optioneel (standaard ${CONFIG.DEFAULT_GUEST_POINTS} ptn).</p>
           <div class="form-field">
             <label for="guest-name-input">Naam *</label>
             <input type="text" id="guest-name-input" maxlength="40" placeholder="bv. Pieter Peeters" />
@@ -269,8 +305,8 @@ export function renderModal(ui) {
             <input type="number" id="guest-pts-input" min="1" max="100" placeholder="${CONFIG.DEFAULT_GUEST_POINTS}" />
           </div>
           <div class="modal-actions">
-            <button class="btn btn-outline flex-1" id="btn-close-modal">Annuleer</button>
-            <button class="btn btn-clay flex-2" id="btn-confirm-add-guest">Toevoegen</button>
+            <button type="button" class="btn btn-outline flex-1" id="btn-close-modal">${hasExistingSection ? 'Klaar' : 'Annuleer'}</button>
+            <button type="button" class="btn btn-clay flex-2" id="btn-confirm-add-guest">Toevoegen</button>
           </div>
         </div>
       </div>
