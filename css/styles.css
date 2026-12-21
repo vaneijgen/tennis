@@ -790,11 +790,32 @@ body.is-login {
   border-radius: 50%;
   border: 1.5px solid var(--rg-green);
   background: transparent;
+  transition: transform 0.12s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.1s ease, border-color 0.1s ease;
 }
 
 .pin-dot.filled {
   background: var(--rg-clay);
   border-color: var(--rg-clay);
+  transform: scale(1.12);
+}
+
+@keyframes pinShake {
+  0%, 100% { transform: translateX(0); }
+  20%, 60% { transform: translateX(-7px); }
+  40%, 80% { transform: translateX(7px); }
+}
+
+@keyframes pinPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+
+.pin-dots.is-error {
+  animation: pinShake 0.3s ease;
+}
+
+.pin-dots.is-verifying .pin-dot.filled {
+  animation: pinPulse 0.8s ease-in-out infinite;
 }
 
 .pin-error {
@@ -806,36 +827,50 @@ body.is-login {
   margin-bottom: 8px;
 }
 
+.pin-error.is-verifying {
+  color: var(--rg-muted);
+}
+
 .pin-pad {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-  max-width: 264px;
+  gap: 10px;
+  max-width: 284px;
   margin: 0 auto;
 }
 
 .pin-key {
-  height: 52px;
-  border-radius: 10px;
+  height: 58px;
+  border-radius: 12px;
   background: var(--rg-bg);
-  font-size: 20px;
+  font-size: 22px;
   font-weight: 700;
   color: var(--rg-ink);
   border: 1px solid var(--rg-line);
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.08s ease, background 0.08s ease, border-color 0.08s ease;
 }
 
-.pin-key:active {
+.pin-key:active,
+.pin-key.is-pressed {
   background: var(--rg-clay-soft);
+  border-color: rgba(194, 84, 45, 0.4);
+  transform: scale(0.94);
 }
 
 .pin-key:disabled {
-  opacity: 0.35;
+  opacity: 0.45;
+  cursor: wait;
 }
 
 .pin-key-action {
   font-size: 13px;
   font-weight: 600;
   color: var(--rg-muted);
+  touch-action: manipulation;
 }
 
 /* ============================================================
