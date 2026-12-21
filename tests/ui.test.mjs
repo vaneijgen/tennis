@@ -612,6 +612,8 @@ test('Alle 6 modals renderen schoon en escapen vijandige payloads', () => {
   };
   const rsvpHtml = renderWoensdagTab(rsvpUi);
   assert.match(rsvpHtml, /Aanwezig[\s\S]*Tom[\s\S]*Katleen[\s\S]*\(gast\)/);
+  assert.match(rsvpHtml, /attendance-status-icon is-yes[^>]*aria-label="Aanwezig"/);
+  assert.match(rsvpHtml, /attendance-status-icon is-no[^>]*aria-label="Afwezig"/);
   assert.match(rsvpHtml, /Afwezig[\s\S]*Tim/);
   assert.match(rsvpHtml, /Wachten[\s\S]*Bart/);
   assert.match(rsvpHtml, /id="btn-open-guest-modal"/);

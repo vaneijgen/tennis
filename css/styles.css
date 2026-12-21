@@ -1455,12 +1455,43 @@ body.is-login {
 }
 
 .attendance-row {
-  display: grid;
-  grid-template-columns: 72px minmax(0, 1fr);
+  display: flex;
   align-items: baseline;
-  gap: 6px;
+  gap: 8px;
   font-size: 12.5px;
   line-height: 1.4;
+}
+
+.attendance-status-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  align-self: flex-start;
+  margin-top: 1px;
+}
+
+.attendance-status-icon svg.icon {
+  width: 14px;
+  height: 14px;
+  stroke-width: 2.8;
+}
+
+.attendance-status-icon.is-yes {
+  color: var(--rg-green);
+}
+
+.attendance-status-icon.is-no {
+  color: #C93B2B;
+}
+
+.attendance-names {
+  color: var(--rg-ink);
+  min-width: 0;
+  flex: 1;
+  word-wrap: break-word;
 }
 
 .attendance-label {
@@ -1491,11 +1522,6 @@ body.is-login {
 .attendance-dot.is-pending {
   border: 1.5px solid var(--rg-muted);
   background: transparent;
-}
-
-.attendance-names {
-  color: var(--rg-ink);
-  word-wrap: break-word;
 }
 
 .attendance-empty {
@@ -1597,27 +1623,31 @@ body.is-login {
 .guest-add-link {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  padding: 3px 9px;
-  border-radius: 999px;
-  font-size: 11.5px;
-  font-weight: 600;
+  gap: 4px;
+  padding: 7px 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 700;
   color: var(--rg-clay-dark);
-  border: 1px dashed rgba(194, 84, 45, 0.5);
-  background: transparent;
+  background: var(--rg-surface);
+  border: 1px solid rgba(194, 84, 45, 0.34);
   white-space: nowrap;
   flex-shrink: 0;
-  transition: background 0.12s ease, border-color 0.12s ease;
+  transition: background 0.12s ease, border-color 0.12s ease, transform 0.1s ease;
 }
 
 .guest-count-hint {
-  font-weight: 500;
+  font-weight: 600;
   opacity: 0.78;
 }
 
 .guest-add-link:hover {
   background: var(--rg-clay-soft);
   border-color: var(--rg-clay);
+}
+
+.guest-add-link:active {
+  transform: scale(0.96);
 }
 
 .guest-modal-header {
@@ -3430,9 +3460,16 @@ details.breakdown-details summary::-webkit-details-marker {
   :root:not([data-theme="light"]) .attendance-dot.is-yes {
     background: #5EC4A2;
   }
+  :root:not([data-theme="light"]) .attendance-status-icon.is-yes {
+    color: #5EC4A2;
+  }
+  :root:not([data-theme="light"]) .attendance-status-icon.is-no {
+    color: #F28B82;
+  }
   :root:not([data-theme="light"]) .guest-add-link {
     color: #F29A7C;
-    border-color: rgba(242, 154, 124, 0.45);
+    border-color: rgba(242, 154, 124, 0.36);
+    background: rgba(19, 27, 24, 0.72);
   }
   :root:not([data-theme="light"]) .cal-day.is-has-md.is-open:not(.is-selected) {
     color: #F4B199;
@@ -3467,9 +3504,16 @@ details.breakdown-details summary::-webkit-details-marker {
 :root[data-theme="dark"] .attendance-dot.is-yes {
   background: #5EC4A2;
 }
+:root[data-theme="dark"] .attendance-status-icon.is-yes {
+  color: #5EC4A2;
+}
+:root[data-theme="dark"] .attendance-status-icon.is-no {
+  color: #F28B82;
+}
 :root[data-theme="dark"] .guest-add-link {
   color: #F29A7C;
-  border-color: rgba(242, 154, 124, 0.45);
+  border-color: rgba(242, 154, 124, 0.36);
+  background: rgba(19, 27, 24, 0.72);
 }
 :root[data-theme="dark"] .cal-day.is-has-md.is-open:not(.is-selected) {
   color: #F4B199;
@@ -3754,9 +3798,6 @@ details.breakdown-details summary::-webkit-details-marker {
   }
   .guest-toggle-link {
     padding: 6px 11px;
-  }
-  .guest-add-link {
-    padding: 4px 10px;
   }
   .matchday-overview-link {
     padding: 8px 10px;

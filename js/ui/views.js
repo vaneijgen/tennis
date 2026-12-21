@@ -404,9 +404,8 @@ export function renderWoensdagTab(ui) {
 
       <div class="attendance-summary">
         <div class="attendance-row">
-          <span class="attendance-label">
-            <span class="attendance-dot is-yes" aria-hidden="true"></span>
-            Aanwezig
+          <span class="attendance-status-icon is-yes" role="img" aria-label="Aanwezig" title="Aanwezig">
+            ${ICONS.check}
           </span>
           <div class="attendance-names">
             ${presentPlayers.length === 0
@@ -425,9 +424,8 @@ export function renderWoensdagTab(ui) {
 
         ${absentPlayers.length > 0 ? `
           <div class="attendance-row">
-            <span class="attendance-label">
-              <span class="attendance-dot is-no" aria-hidden="true"></span>
-              Afwezig
+            <span class="attendance-status-icon is-no" role="img" aria-label="Afwezig" title="Afwezig">
+              ${ICONS.x}
             </span>
             <div class="attendance-names">
               ${absentPlayers.map((p, idx) => `
@@ -634,7 +632,7 @@ export function renderWoensdagTab(ui) {
             if (myAward) {
               return `<span class="tag tag-green">Jouw stem gebruikt (1/1)</span>`;
             }
-            return `<button class="btn btn-outline btn-sm" id="btn-open-award-modal">+ Kies 1 award</button>`;
+            return `<button type="button" class="btn btn-green btn-sm matchday-new-btn" id="btn-open-award-modal">${ICONS.plus} Kies 1 award</button>`;
           })()}
         </div>
         ${dayAwards.length === 0 ? `
