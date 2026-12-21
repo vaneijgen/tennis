@@ -1814,6 +1814,24 @@ body.has-modal {
   border-bottom: 1px solid var(--rg-line);
 }
 
+@media (max-width: 639px) {
+  .modal-header-sticky {
+    padding-top: 20px;
+  }
+  .modal-header-sticky::before {
+    content: '';
+    position: absolute;
+    top: 7px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 36px;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--rg-line);
+    pointer-events: none;
+  }
+}
+
 .score-stepper-grid {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
@@ -2068,9 +2086,23 @@ body.is-busy .player-chip {
 .profile-stats { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; font-size: 12px; color: var(--rg-muted); }
 
 .btn-remove-set { padding: 2px 6px; font-size: 13px; }
-.score-stepper-grid.compact { margin: 8px 0 0; }
-.stepper-box.compact { padding: 8px; }
-.stepper-controls.compact { margin-top: 0; }
+.score-stepper-grid.compact {
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 8px;
+  margin: 8px 0 0;
+}
+.stepper-box.compact {
+  min-width: 0;
+  padding: 8px 6px;
+}
+.stepper-controls.compact {
+  margin-top: 0;
+  gap: 6px;
+  justify-content: space-between;
+  max-width: 112px;
+  margin-left: auto;
+  margin-right: auto;
+}
 .preset-caption { font-size: 11px; text-align: center; margin-top: 10px; }
 .score-outcome { color: var(--rg-green); font-weight: 700; margin-top: 2px; }
 .modal-actions { display: flex; gap: 8px; }
@@ -3658,14 +3690,14 @@ details.breakdown-details summary::-webkit-details-marker {
 .modal-casual .form-field input[type="date"] {
   width: 100%;
   min-width: 0;
-  height: 44px;
-  padding: 0 12px;
-  border-radius: 9px;
+  height: 38px;
+  padding: 0 11px;
+  border-radius: 8px;
   border: 1px solid var(--rg-line);
   background: var(--rg-surface);
   color: var(--rg-ink);
   font-family: inherit;
-  font-size: 16px;
+  font-size: 13.5px;
   font-weight: 600;
   line-height: 1.25;
   -webkit-appearance: none;
@@ -3701,21 +3733,41 @@ details.breakdown-details summary::-webkit-details-marker {
 
 .modal-casual .stepper-val {
   font-family: inherit;
-  font-size: 22px;
+  font-size: 20px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   line-height: 1;
-  min-width: 30px;
+  min-width: 24px;
+  text-align: center;
 }
 
 .modal-casual .stepper-btn {
-  width: 38px;
-  height: 38px;
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
   font-family: inherit;
-  font-size: 18px;
+  font-size: 17px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+}
+
+@media (max-width: 360px) {
+  .modal-casual .stepper-box.compact {
+    padding: 6px 4px;
+  }
+  .modal-casual .stepper-controls.compact {
+    gap: 4px;
+  }
+  .modal-casual .stepper-btn {
+    width: 30px;
+    height: 30px;
+    font-size: 16px;
+  }
+  .modal-casual .stepper-val {
+    min-width: 20px;
+    font-size: 18px;
+  }
 }
 
 .modal-casual .score-summary-bar {

@@ -45,6 +45,7 @@ import {
 import { ICONS, ICONS_FILLED } from './ui/icons.js';
 import { renderModal } from './ui/modals.js';
 import { applyRouteToUi, formatRouteHash, parseRouteHash } from './ui/router.js';
+import { attachModalSwipeClose } from './ui/swipeClose.js';
 import {
   cssAttrEscape,
   escapeHtml,
@@ -1581,6 +1582,11 @@ function bindAppEvents({ bindMain = true, bindModal = true } = {}) {
       restoreFocusAfterModal();
     }
   });
+  attachModalSwipeClose(
+    document.querySelector('.modal'),
+    document.getElementById('modal-backdrop'),
+    closeActiveModal
+  );
 
   document.querySelectorAll('[data-select-set]').forEach((el) => {
     bindOnce(el, 'click', (e) => {

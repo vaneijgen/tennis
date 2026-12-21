@@ -20,6 +20,7 @@ import {
 } from '../js/ui/views.js';
 import { renderModal, renderSetEditor } from '../js/ui/modals.js';
 import { applyRouteToUi, formatRouteHash, parseRouteHash } from '../js/ui/router.js';
+import { shouldDismissOnSwipe } from '../js/ui/swipeClose.js';
 
 function makeHostileUi() {
   const evilName = `<img src=x onerror="alert(1)">`;
@@ -610,4 +611,10 @@ test('Hash router (parseRouteHash, formatRouteHash, applyRouteToUi) & gedeelde r
   assertNoUnescapedInjection(editorHtml, 'renderSetEditor');
   assert.match(editorHtml, /data-casual-step-score="a"/);
   assert.match(editorHtml, /id="btn-casual-add-set"/);
+
+  // Swipe-down modal dismiss thresholds
+  assert.equal(shouldDismissOnSwipe({ dy: 30, velocity: 0.2 }), false);
+  assert.equal(shouldDismissOnSwipe({ dy: 110, velocity: 0.1 }), true);
+  assert.equal(shouldDismissOnSwipe({ dy: 55, velocity: 0.7 }), true);
+  assert.equal(shouldDismissOnSwipe({ dy: 20, velocity: 1.5 }), false);
 });
