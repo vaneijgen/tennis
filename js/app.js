@@ -829,10 +829,6 @@ function render({ scrollTop = false, scrollBehavior = 'smooth' } = {}) {
               </div>
             </button>
             <div class="header-actions">
-              <button type="button" class="header-quick-btn" id="btn-quick-casual-match" aria-label="Losse enkel toevoegen" title="Losse enkel toevoegen">
-                ${ICONS.plus}
-                <span class="header-quick-label">Enkel</span>
-              </button>
               ${ui.state.mode === 'supabase' ? `
                 <button type="button" class="icon-btn icon-btn-plain ${ui.syncing ? 'is-syncing' : ''}" id="btn-sync" aria-label="Vernieuwen" title="Vernieuwen" ${ui.syncing ? 'disabled' : ''}>${ICONS.refresh}</button>
               ` : ''}
@@ -845,6 +841,11 @@ function render({ scrollTop = false, scrollBehavior = 'smooth' } = {}) {
         </header>
 
         <main class="main-content" id="main-content"></main>
+
+        <button type="button" class="fab-enkel" id="btn-quick-casual-match" aria-label="Losse enkel toevoegen" title="Losse enkel toevoegen">
+          ${ICONS.plus}
+          <span class="fab-enkel-label">Enkel</span>
+        </button>
 
         <nav class="bottom-nav" aria-label="Hoofdnavigatie">
           <div class="bottom-nav-inner">
@@ -883,6 +884,10 @@ function render({ scrollTop = false, scrollBehavior = 'smooth' } = {}) {
     mainEl.innerHTML = nextMainHtml;
     lastMainHtml = nextMainHtml;
   }
+  root.querySelector('.app-shell')?.classList.toggle(
+    'has-fantasy-sticky',
+    Boolean(mainEl?.querySelector('.fantasy-sticky-bar'))
+  );
   if (modalChanged && modalRoot) {
     modalRoot.innerHTML = nextModalHtml;
     lastModalHtml = nextModalHtml;

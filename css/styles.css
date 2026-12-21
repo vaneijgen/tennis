@@ -267,51 +267,61 @@ svg.icon {
   background: rgba(255, 255, 255, 0.18);
 }
 
-.header-quick-btn {
-  display: inline-flex;
+/* Floating Action Button (Losse enkel snel toevoegen) */
+.fab-enkel {
+  position: fixed;
+  right: max(16px, calc((100vw - 660px) / 2 + 16px));
+  bottom: calc(74px + max(0px, calc(env(safe-area-inset-bottom, 0px) - 14px)));
+  z-index: 35;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--rg-clay);
+  color: #fff;
+  display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  background: rgba(194, 84, 45, 0.92);
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  padding: 6px 10px;
-  border-radius: 99px;
-  color: #fff;
-  font-size: 12px;
-  font-weight: 700;
-  white-space: nowrap;
-  flex-shrink: 0;
-  transition: background 0.14s ease, transform 0.1s ease;
+  gap: 1px;
+  box-shadow: 0 6px 18px rgba(194, 84, 45, 0.36), 0 2px 6px rgba(15, 42, 33, 0.16);
+  transition: transform 0.14s ease, opacity 0.16s ease, bottom 0.18s ease, background 0.14s ease, box-shadow 0.14s ease;
 }
 
-.header-quick-btn:hover {
-  background: var(--rg-clay);
+.fab-enkel:hover {
+  background: var(--rg-clay-dark);
+  box-shadow: 0 8px 22px rgba(194, 84, 45, 0.42), 0 3px 8px rgba(15, 42, 33, 0.2);
 }
 
-.header-quick-btn:active {
-  transform: scale(0.96);
+.fab-enkel:active {
+  transform: scale(0.93);
 }
 
-.header-quick-btn svg.icon {
-  width: 14px;
-  height: 14px;
+.fab-enkel svg.icon {
+  width: 20px;
+  height: 20px;
   stroke-width: 2.5;
 }
 
-@media (max-width: 365px) {
-  .header-quick-btn {
-    width: 32px;
-    height: 32px;
-    padding: 0;
-  }
-  .header-quick-label {
-    display: none;
-  }
+.fab-enkel-label {
+  font-size: 9.5px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0.02em;
+}
+
+.app-shell.has-fantasy-sticky .fab-enkel {
+  bottom: calc(144px + max(0px, calc(env(safe-area-inset-bottom, 0px) - 14px)));
+}
+
+body.has-modal .fab-enkel {
+  opacity: 0;
+  pointer-events: none;
+  transform: scale(0.88);
 }
 
 /* Main Content */
 .main-content {
-  padding: 16px;
+  padding: 16px 16px 84px;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -3252,6 +3262,16 @@ details.breakdown-details summary::-webkit-details-marker {
 }
 :root[data-theme="dark"] .fantasy-sticky-bar {
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .fab-enkel {
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.48), 0 2px 6px rgba(0, 0, 0, 0.3);
+  }
+}
+
+:root[data-theme="dark"] .fab-enkel {
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.48), 0 2px 6px rgba(0, 0, 0, 0.3);
 }
 
 /* ============================================================
