@@ -890,10 +890,8 @@ function render({ scrollTop = false, scrollBehavior = 'smooth' } = {}) {
     mainEl.innerHTML = nextMainHtml;
     lastMainHtml = nextMainHtml;
   }
-  root.querySelector('.app-shell')?.classList.toggle(
-    'has-fantasy-sticky',
-    Boolean(mainEl?.querySelector('.fantasy-sticky-bar'))
-  );
+  const shellEl = root.querySelector('.app-shell');
+  shellEl?.classList.toggle('is-home-tab', ui.activeTab === 'woensdag');
   if (modalChanged && modalRoot) {
     modalRoot.innerHTML = nextModalHtml;
     lastModalHtml = nextModalHtml;
