@@ -235,6 +235,20 @@ svg.icon {
   transform: scale(0.9);
 }
 
+@keyframes iconSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.icon-btn.is-syncing svg.icon {
+  animation: iconSpin 0.8s linear infinite;
+}
+
+.icon-btn.is-syncing {
+  opacity: 0.72;
+  cursor: wait;
+}
+
 .user-pill {
   display: flex;
   align-items: center;
@@ -779,25 +793,6 @@ svg.icon {
   stroke-width: 2.3;
 }
 
-.matchday-bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.matchday-select {
-  flex: 1;
-  min-width: 180px;
-  padding: 9px 12px;
-  border-radius: 8px;
-  border: 1px solid var(--rg-line);
-  background: #fff;
-  font-weight: 600;
-  font-size: 13.5px;
-  color: var(--rg-ink);
-}
-
 .presence-collapsible {
   display: flex;
   flex-direction: column;
@@ -1050,35 +1045,6 @@ svg.icon {
   display: flex;
   flex-wrap: wrap;
   gap: 7px;
-}
-
-.attendance-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.attendance-grid .player-chip {
-  width: 100%;
-  justify-content: space-between;
-  padding: 8px 10px;
-  min-width: 0;
-}
-
-.attendance-grid .player-chip > span:first-child {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-@media (max-width: 400px) {
-  .attendance-grid {
-    gap: 6px;
-  }
-  .attendance-grid .player-chip {
-    padding: 7px 6px;
-    font-size: 12px;
-  }
 }
 
 .player-chip {
@@ -1881,7 +1847,6 @@ body.is-busy .player-chip {
   :root:not([data-theme="light"]) .btn-outline,
   :root:not([data-theme="light"]) .player-tile,
   :root:not([data-theme="light"]) .player-chip,
-  :root:not([data-theme="light"]) .matchday-select,
   :root:not([data-theme="light"]) .fantasy-row,
   :root:not([data-theme="light"]) .bottom-nav,
   :root:not([data-theme="light"]) .modal,
@@ -1922,7 +1887,6 @@ body.is-busy .player-chip {
 :root[data-theme="dark"] .btn-outline,
 :root[data-theme="dark"] .player-tile,
 :root[data-theme="dark"] .player-chip,
-:root[data-theme="dark"] .matchday-select,
 :root[data-theme="dark"] .fantasy-row,
 :root[data-theme="dark"] .bottom-nav,
 :root[data-theme="dark"] .modal,
@@ -2800,11 +2764,279 @@ details.breakdown-details summary::-webkit-details-marker {
   :root[data-lock-zoom="true"] input,
   :root[data-lock-zoom="true"] select,
   :root[data-lock-zoom="true"] textarea,
-  :root[data-lock-zoom="true"] .matchday-select,
   :root[data-lock-zoom="true"] .form-field input,
   :root[data-lock-zoom="true"] .form-field select,
   :root[data-lock-zoom="true"] .inline-input,
   :root[data-lock-zoom="true"] .pts-input {
     font-size: 16px;
   }
+}
+
+/* ============================================================
+   UX Polish: Tab/Panel Transitions, Sticky Fantasy, Awards & States
+   ============================================================ */
+@keyframes softReveal {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.main-content.is-tab-entering,
+.presence-details-panel.is-entering {
+  animation: softReveal 0.18s ease-out;
+}
+
+.court-player-link {
+  width: 100%;
+  text-align: left;
+  border-radius: 5px;
+  padding: 2px 3px;
+  margin: 0 -3px;
+  transition: background 0.12s ease;
+}
+
+.court-player-link:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.court-vs-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  transition: transform 0.12s ease, opacity 0.12s ease;
+}
+
+.court-vs-btn:hover {
+  opacity: 0.92;
+  transform: scale(1.03);
+}
+
+.court-vs-btn:active {
+  transform: scale(0.96);
+}
+
+.fantasy-absent-section {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--rg-line);
+}
+
+.fantasy-absent-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--rg-muted);
+  background: var(--rg-bg);
+  border: 1px solid var(--rg-line);
+  transition: color 0.12s ease, border-color 0.12s ease;
+}
+
+.fantasy-absent-toggle:hover:not(:disabled) {
+  color: var(--rg-ink);
+  border-color: rgba(15, 76, 58, 0.3);
+}
+
+.fantasy-absent-toggle:disabled {
+  opacity: 0.72;
+  cursor: default;
+}
+
+.fantasy-absent-chevron {
+  display: inline-flex;
+  transition: transform 0.16s ease;
+}
+
+.fantasy-absent-chevron svg.icon {
+  width: 15px;
+  height: 15px;
+}
+
+.fantasy-absent-toggle[aria-expanded="true"] .fantasy-absent-chevron {
+  transform: rotate(180deg);
+}
+
+.fantasy-sticky-bar {
+  position: sticky;
+  bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: var(--radius);
+  background: var(--rg-surface);
+  border: 1px solid var(--rg-line);
+  border-left: 3px solid var(--rg-clay);
+  box-shadow: 0 8px 22px rgba(15, 42, 33, 0.14);
+}
+
+.fantasy-sticky-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.fantasy-sticky-nums {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13.5px;
+  color: var(--rg-muted);
+}
+
+.fantasy-sticky-nums strong {
+  color: var(--rg-ink);
+}
+
+.fantasy-sticky-hint {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--rg-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fantasy-sticky-save {
+  padding: 9px 18px;
+  flex-shrink: 0;
+}
+
+.award-option-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.award-option-card {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 11px;
+  border-radius: 10px;
+  border: 1.5px solid var(--rg-line);
+  background: var(--rg-bg);
+  text-align: left;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.award-option-card:hover {
+  border-color: rgba(194, 84, 45, 0.45);
+}
+
+.award-option-card.is-selected {
+  border-color: var(--rg-clay);
+  background: var(--rg-clay-soft);
+}
+
+.award-option-emoji {
+  font-size: 20px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.award-option-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-size: 13.5px;
+}
+
+.award-option-body strong {
+  color: var(--rg-ink);
+}
+
+.award-player-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.award-player-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px 5px 5px;
+  border-radius: 999px;
+  border: 1.5px solid var(--rg-line);
+  background: var(--rg-bg);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--rg-ink);
+  transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease;
+}
+
+.award-player-chip:hover {
+  border-color: rgba(15, 76, 58, 0.35);
+}
+
+.award-player-chip.is-selected {
+  border-color: var(--rg-green);
+  background: var(--rg-green-soft);
+  color: var(--rg-green-dark);
+}
+
+.rg-table tr.is-me-row td {
+  background: var(--rg-green-soft);
+}
+
+.stats-empty-state {
+  padding: 16px 14px;
+  border-radius: 10px;
+  background: var(--rg-bg);
+  border: 1px dashed var(--rg-line);
+  text-align: center;
+}
+
+.stats-empty-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--rg-ink);
+  margin-bottom: 4px;
+}
+
+@media (pointer: coarse) {
+  .attendance-name {
+    padding: 3px 4px;
+  }
+  .guest-toggle-link,
+  .guest-add-link {
+    padding: 6px 11px;
+  }
+  .matchday-overview-link {
+    padding: 8px 10px;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .award-player-chip.is-selected {
+    color: #A6E8CF;
+  }
+  :root:not([data-theme="light"]) .fantasy-sticky-bar {
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
+  }
+}
+
+:root[data-theme="dark"] .award-player-chip.is-selected {
+  color: #A6E8CF;
+}
+:root[data-theme="dark"] .fantasy-sticky-bar {
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
 }

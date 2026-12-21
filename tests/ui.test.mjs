@@ -146,7 +146,9 @@ test('UI utils: escapeHtml, initials, safeHexColor, safeTennisStatsId & cssAttrE
 test('Alle views escapen vijandige speler-/datum-/award-invoer (XSS & attribute injection)', () => {
   const ui = makeHostileUi();
 
-  assertNoUnescapedInjection(renderLoginScreen(ui), 'Login grid');
+  const loginHtml = renderLoginScreen(ui);
+  assertNoUnescapedInjection(loginHtml, 'Login grid');
+  assert.match(loginHtml, /<h1 class="login-title">DE BEEKERS<\/h1>/);
   assertNoUnescapedInjection(renderLoginScreen({ ...ui, pinPlayerId: ui.currentUserId }), 'PIN screen');
   const woensdagHtml = renderWoensdagTab(ui);
   assertNoUnescapedInjection(woensdagHtml, 'Woensdag tab');
@@ -159,6 +161,12 @@ test('Alle views escapen vijandige speler-/datum-/award-invoer (XSS & attribute 
   assert.match(woensdagHtml, /id="btn-toggle-presence-details"/);
   assert.match(woensdagHtml, /aria-expanded="false"/);
   assert.equal(woensdagHtml.includes('id="presence-details-panel"'), false);
+  assert.match(woensdagHtml, /Compleet/);
+  assert.match(woensdagHtml, /class="court-vs-btn"/);
+
+  // Buiten wisselmodus zijn spelersnamen op courts aanklikbaar voor profiel
+  const woensdagNoSwapHtml = renderWoensdagTab({ ...ui, swapRoundNumber: null, swapFirstPlayerId: null });
+  assert.match(woensdagNoSwapHtml, /class="court-player-row court-player-link"/);
 
   const woensdagExpandedHtml = renderWoensdagTab({
     ...ui,
@@ -169,10 +177,44 @@ test('Alle views escapen vijandige speler-/datum-/award-invoer (XSS & attribute 
   assert.match(woensdagExpandedHtml, /class="attendance-summary"/);
   assert.match(woensdagExpandedHtml, /id="btn-open-guest-modal"/);
   assert.equal(woensdagExpandedHtml.includes('attendance-grid'), false);
-  assertNoUnescapedInjection(renderFantasyTab(ui), 'Fantasy tab');
-  assertNoUnescapedInjection(renderStandTab(ui), 'Stand tab');
+
+  const fantasyHtml = renderFantasyTab(ui);
+  assertNoUnescapedInjection(fantasyHtml, 'Fantasy tab');
+  assert.match(fantasyHtml, /id="btn-open-matchday-picker"/);
+  assert.equal(fantasyHtml.includes('rules-full-grid'), false);
+
+  // Fantasy open state shows sticky save bar & hides non-attending players behind toggle
+  const fantasyOpenHtml = renderFantasyTab({
+    ...ui,
+    state: {
+      ...ui.state,
+      players: [
+        ...ui.state.players,
+        { id: 'absent-1', name: 'Afwezige Speler', shortName: 'Afwezig', points: 15, isReplacement: false, avatarColor: '#5A6962' },
+      ],
+      matchdays: [{ ...ui.state.matchdays[0], date: '2099-12-23', status: 'open' }],
+      matches: [],
+    },
+    draftPickedIds: [],
+    draftCaptainId: null,
+  });
+  assert.match(fantasyOpenHtml, /class="fantasy-sticky-bar"/);
+  assert.match(fantasyOpenHtml, /id="btn-save-fantasy"/);
+  assert.match(fantasyOpenHtml, /id="btn-toggle-absent-fantasy"/);
+  assert.equal(fantasyOpenHtml.includes('Afwezige Speler'), false);
+
+  const standHtml = renderStandTab(ui);
+  assertNoUnescapedInjection(standHtml, 'Stand tab');
+  assert.match(standHtml, /class="is-me-row"/);
+
   assertNoUnescapedInjection(renderStatsTab(ui), 'Stats tab');
-  assert.match(renderStandTab(ui), /data-open-player=/);
+  const emptyStatsHtml = renderStatsTab({
+    ...ui,
+    state: { ...ui.state, matches: [] },
+  });
+  assert.match(emptyStatsHtml, /Nog geen uitslagen gespeeld/);
+
+  assert.match(standHtml, /data-open-player=/);
   assert.match(renderStatsTab(ui), /data-open-player=/);
 });
 
@@ -238,6 +280,16 @@ test('Alle 6 modals renderen schoon en escapen vijandige payloads', () => {
   });
   assert.match(emptyPickerHtml, /Geen speeldagen in november 2026/i);
   assert.match(emptyPickerHtml, /data-cal-jump="2026-11"/);
+
+  // Award modal uses tactile cards & chips instead of native <select>
+  const awardModalHtml = renderModal({
+    ...ui,
+    modal: { type: 'award', payload: { awardKey: 'derde_helft', playerId: 'safe-1', note: 'test' } },
+  });
+  assert.match(awardModalHtml, /data-select-award-key="derde_helft"/);
+  assert.match(awardModalHtml, /data-select-award-player="safe-1"/);
+  assert.equal(awardModalHtml.includes('<select'), false);
+  assertNoUnescapedInjection(awardModalHtml, 'Award modal cards');
 
   // Matchday summary helper
   const summary = getMatchdaySummary(ui.state.matchdays[0], ui.state.matches);

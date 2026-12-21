@@ -137,33 +137,79 @@ export function renderModal(ui) {
     const eligiblePlayers = md?.attendingPlayerIds?.length
       ? ui.state.players.filter((p) => md.attendingPlayerIds.includes(p.id))
       : ui.state.players;
+    const selectedAwardKey =
+      FUNNY_AWARDS.some((a) => a.key === payload?.awardKey)
+        ? payload.awardKey
+        : FUNNY_AWARDS[0]?.key || '';
+    const selectedPlayerId =
+      eligiblePlayers.some((p) => p.id === payload?.playerId)
+        ? payload.playerId
+        : eligiblePlayers[0]?.id || '';
+    const noteValue = String(payload?.note || '');
 
     return `
       <div class="modal-backdrop" id="modal-backdrop">
-        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title-award">
-          <h2 class="card-title mb-4" id="modal-title-award">Award uitreiken</h2>
+        <div class="modal modal-award" role="dialog" aria-modal="true" aria-labelledby="modal-title-award">
+          <div class="card-header modal-header-sticky">
+            <div>
+              <div class="section-label">Na de match</div>
+              <h2 class="card-title mt-2" id="modal-title-award">Award uitreiken</h2>
+            </div>
+            <button type="button" class="btn btn-outline btn-sm" id="btn-close-modal">Sluiten</button>
+          </div>
           <p class="muted text-xs mb-12">Je mag 1 award per speeldag kiezen — kies dus wijs!</p>
-          <div class="form-field">
-            <label for="award-key-select">Award</label>
-            <select id="award-key-select">
-              ${FUNNY_AWARDS.map((a) => `
-                <option value="${escapeHtml(a.key)}">${a.emoji} ${escapeHtml(a.title)} (${a.fantasyPoints >= 0 ? `+${a.fantasyPoints}` : a.fantasyPoints} pt)</option>
-              `).join('')}
-            </select>
+
+          <div class="section-label mb-6">Kies award</div>
+          <div class="award-option-list" role="radiogroup" aria-label="Award kiezen">
+            ${FUNNY_AWARDS.map((a) => {
+              const active = a.key === selectedAwardKey;
+              const ptsLabel = a.fantasyPoints >= 0 ? `+${a.fantasyPoints} pt` : `${a.fantasyPoints} pt`;
+              const ptsTagCls = a.fantasyPoints >= 0 ? 'tag-green' : 'tag-clay';
+              return `
+                <button
+                  type="button"
+                  class="award-option-card ${active ? 'is-selected' : ''}"
+                  data-select-award-key="${escapeHtml(a.key)}"
+                  role="radio"
+                  aria-checked="${active}"
+                >
+                  <span class="award-option-emoji" aria-hidden="true">${a.emoji}</span>
+                  <span class="award-option-body">
+                    <strong>${escapeHtml(a.title)}</strong>
+                    <span class="muted text-xxs">${escapeHtml(a.description)}</span>
+                  </span>
+                  <span class="tag ${ptsTagCls} tag-mini">${ptsLabel}</span>
+                </button>
+              `;
+            }).join('')}
           </div>
-          <div class="form-field">
-            <label for="award-player-select">Speler (aanwezig)</label>
-            <select id="award-player-select">
-              ${eligiblePlayers.map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`).join('')}
-            </select>
+
+          <div class="section-label mt-14 mb-6">Aanwezige speler</div>
+          <div class="award-player-grid" role="radiogroup" aria-label="Speler kiezen">
+            ${eligiblePlayers.map((p) => {
+              const active = p.id === selectedPlayerId;
+              return `
+                <button
+                  type="button"
+                  class="award-player-chip ${active ? 'is-selected' : ''}"
+                  data-select-award-player="${escapeHtml(p.id)}"
+                  role="radio"
+                  aria-checked="${active}"
+                >
+                  <span class="avatar avatar-sm" style="background:${safeHexColor(p.avatarColor)}" aria-hidden="true">${initials(p.name)}</span>
+                  <span>${escapeHtml(p.shortName)}</span>
+                </button>
+              `;
+            }).join('')}
           </div>
-          <div class="form-field">
+
+          <div class="form-field mt-12">
             <label for="award-note-input">Toelichting (optioneel)</label>
-            <input type="text" id="award-note-input" maxlength="140" placeholder="bv. dubbele fout op matchpunt" />
+            <input type="text" id="award-note-input" maxlength="140" value="${escapeHtml(noteValue)}" placeholder="bv. dubbele fout op matchpunt" />
           </div>
           <div class="modal-actions">
-            <button class="btn btn-outline flex-1" id="btn-close-modal">Annuleer</button>
-            <button class="btn btn-clay flex-2" id="btn-confirm-award">Uitreiken</button>
+            <button type="button" class="btn btn-outline flex-1" id="btn-close-modal-cancel">Annuleer</button>
+            <button type="button" class="btn btn-clay flex-2" id="btn-confirm-award">Uitreiken</button>
           </div>
         </div>
       </div>

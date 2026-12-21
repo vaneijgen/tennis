@@ -1,6 +1,7 @@
 // De Beekers — App Controller (state, lifecycle, sync & event wiring)
 import { CONFIG } from './config.js';
 import {
+  FUNNY_AWARDS,
   addDaysISO,
   formatLocalISO,
   formatMatchdayLabel,
@@ -133,6 +134,8 @@ const ui = {
   swapRoundNumber: null,
   swapFirstPlayerId: null,
   expandedPresenceMatchdayId: null,
+  showAbsentInFantasy: false,
+  syncing: false,
 
   // Fantasy draft buffer
   draftPickedIds: [],
@@ -193,6 +196,8 @@ function captureFocusDescriptor() {
     'data-open-player',
     'data-cal-date',
     'data-quick-md-date',
+    'data-select-award-key',
+    'data-select-award-player',
   ];
   for (const attr of attrs) {
     if (el.hasAttribute?.(attr)) {
@@ -507,6 +512,11 @@ async function init() {
 }
 
 async function reloadData(initial = false, silent = false) {
+  const showSpinner = !initial && !silent;
+  if (showSpinner) {
+    ui.syncing = true;
+    render();
+  }
   try {
     const authPlayerId = await store.getAuthenticatedPlayerId();
 
@@ -573,6 +583,11 @@ async function reloadData(initial = false, silent = false) {
     } else {
       showToast('Kon niet vernieuwen. Controleer je internetverbinding.', true);
     }
+  } finally {
+    if (showSpinner) {
+      ui.syncing = false;
+      render();
+    }
   }
 }
 
@@ -580,8 +595,10 @@ async function reloadData(initial = false, silent = false) {
 // Render Router
 // ============================================================
 let lastRenderedModalType = null;
+let lastRenderedTab = null;
+let lastRenderedPresenceExpanded = null;
 
-function render({ scrollTop = false } = {}) {
+function render({ scrollTop = false, scrollBehavior = 'smooth' } = {}) {
   const root = document.getElementById('app');
   if (!ui.state) return;
 
@@ -589,6 +606,20 @@ function render({ scrollTop = false } = {}) {
   const currentModalType = ui.modal?.type || null;
   const shouldAnimateModal = Boolean(currentModalType && currentModalType !== lastRenderedModalType);
   lastRenderedModalType = currentModalType;
+
+  const shouldAnimateTab = Boolean(
+    ui.currentUserId && lastRenderedTab && lastRenderedTab !== ui.activeTab
+  );
+  lastRenderedTab = ui.currentUserId ? ui.activeTab : null;
+
+  const presenceExpandedKey =
+    ui.activeTab === 'woensdag' && ui.expandedPresenceMatchdayId
+      ? ui.expandedPresenceMatchdayId
+      : null;
+  const shouldAnimatePresence = Boolean(
+    presenceExpandedKey && presenceExpandedKey !== lastRenderedPresenceExpanded
+  );
+  lastRenderedPresenceExpanded = presenceExpandedKey;
 
   document.documentElement?.classList.toggle('has-modal', hasModal);
   document.body?.classList.toggle('has-modal', hasModal);
@@ -621,7 +652,7 @@ function render({ scrollTop = false } = {}) {
           </button>
           <div class="header-actions">
             ${ui.state.mode === 'supabase' ? `
-              <button type="button" class="icon-btn icon-btn-plain" id="btn-sync" aria-label="Vernieuwen" title="Vernieuwen">${ICONS.refresh}</button>
+              <button type="button" class="icon-btn icon-btn-plain ${ui.syncing ? 'is-syncing' : ''}" id="btn-sync" aria-label="Vernieuwen" title="Vernieuwen" ${ui.syncing ? 'disabled' : ''}>${ICONS.refresh}</button>
             ` : ''}
             <button type="button" class="user-pill" id="btn-open-settings" aria-label="Profiel en instellingen">
               <span>${escapeHtml(user.shortName)}</span>
@@ -643,7 +674,7 @@ function render({ scrollTop = false } = {}) {
         <div class="bottom-nav-inner">
           <button class="nav-btn ${ui.activeTab === 'woensdag' ? 'active' : ''}" data-tab="woensdag" ${ui.activeTab === 'woensdag' ? 'aria-current="page"' : ''}>
             ${ui.activeTab === 'woensdag' ? ICONS_FILLED.calendar : ICONS.calendar}
-            <span>Woensdag</span>
+            <span>Speeldag</span>
           </button>
           <button class="nav-btn ${ui.activeTab === 'fantasy' ? 'active' : ''}" data-tab="fantasy" ${ui.activeTab === 'fantasy' ? 'aria-current="page"' : ''}>
             ${ui.activeTab === 'fantasy' ? ICONS_FILLED.trophy : ICONS.trophy}
@@ -664,6 +695,12 @@ function render({ scrollTop = false } = {}) {
   `;
 
   bindAppEvents();
+  if (shouldAnimateTab) {
+    document.getElementById('main-content')?.classList.add('is-tab-entering');
+  }
+  if (shouldAnimatePresence) {
+    document.getElementById('presence-details-panel')?.classList.add('is-entering');
+  }
   if (shouldAnimateModal) {
     document.getElementById('modal-backdrop')?.classList.add('is-entering');
     document.querySelector('.modal')?.classList.add('is-entering');
@@ -673,7 +710,7 @@ function render({ scrollTop = false } = {}) {
   }
   if (typeof window !== 'undefined') {
     if (scrollTop) {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      window.scrollTo({ top: 0, behavior: scrollBehavior });
     } else if (prevWinScroll) {
       window.scrollTo({ top: prevWinScroll, behavior: 'instant' });
     }
@@ -802,7 +839,7 @@ function bindAppEvents() {
       ui.activeTab = nextTab;
       ui.swapRoundNumber = null;
       ui.swapFirstPlayerId = null;
-      render();
+      render({ scrollTop: true, scrollBehavior: 'instant' });
     });
   });
 
@@ -828,6 +865,7 @@ function bindAppEvents() {
     ui.swapRoundNumber = null;
     ui.swapFirstPlayerId = null;
     ui.expandedPresenceMatchdayId = null;
+    ui.showAbsentInFantasy = false;
     syncFantasyDraft();
   }
 
@@ -1235,7 +1273,49 @@ function bindAppEvents() {
 
   // Awards
   document.getElementById('btn-open-award-modal')?.addEventListener('click', () => {
-    ui.modal = { type: 'award', payload: {} };
+    const md = getSelectedMatchday(ui);
+    const eligiblePlayers = md?.attendingPlayerIds?.length
+      ? ui.state.players.filter((p) => md.attendingPlayerIds.includes(p.id))
+      : ui.state.players;
+    ui.modal = {
+      type: 'award',
+      payload: {
+        awardKey: FUNNY_AWARDS[0]?.key || '',
+        playerId: eligiblePlayers[0]?.id || '',
+        note: '',
+      },
+    };
+    render();
+  });
+
+  document.querySelectorAll('[data-select-award-key]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (ui.modal?.type !== 'award') return;
+      const note = document.getElementById('award-note-input')?.value ?? ui.modal.payload.note ?? '';
+      ui.modal.payload = {
+        ...ui.modal.payload,
+        awardKey: btn.dataset.selectAwardKey,
+        note,
+      };
+      render();
+    });
+  });
+
+  document.querySelectorAll('[data-select-award-player]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (ui.modal?.type !== 'award') return;
+      const note = document.getElementById('award-note-input')?.value ?? ui.modal.payload.note ?? '';
+      ui.modal.payload = {
+        ...ui.modal.payload,
+        playerId: btn.dataset.selectAwardPlayer,
+        note,
+      };
+      render();
+    });
+  });
+
+  document.getElementById('btn-toggle-absent-fantasy')?.addEventListener('click', () => {
+    ui.showAbsentInFantasy = !ui.showAbsentInFantasy;
     render();
   });
   document.querySelectorAll('[data-delete-award]').forEach((btn) => {
@@ -1342,11 +1422,13 @@ function bindAppEvents() {
   });
 
   // Modal close & actions
-  document.getElementById('btn-close-modal')?.addEventListener('click', () => {
+  const closeActiveModal = () => {
     ui.modal = null;
     render();
     restoreFocusAfterModal();
-  });
+  };
+  document.getElementById('btn-close-modal')?.addEventListener('click', closeActiveModal);
+  document.getElementById('btn-close-modal-cancel')?.addEventListener('click', closeActiveModal);
   document.getElementById('btn-confirm-dialog')?.addEventListener('click', async () => {
     const fn = ui.modal?.payload?.onConfirm;
     ui.modal = null;
@@ -1461,13 +1543,16 @@ function bindAppEvents() {
         showToast('Je hebt al 1 award uitgereikt voor deze speeldag.', true);
         return;
       }
-      const awardKey = document.getElementById('award-key-select').value;
-      const playerId = document.getElementById('award-player-select').value;
+      const eligiblePlayers = md.attendingPlayerIds.length > 0
+        ? ui.state.players.filter((p) => md.attendingPlayerIds.includes(p.id))
+        : ui.state.players;
+      const awardKey = ui.modal?.payload?.awardKey || FUNNY_AWARDS[0]?.key || '';
+      const playerId = ui.modal?.payload?.playerId || eligiblePlayers[0]?.id || '';
       if (md.attendingPlayerIds.length > 0 && !md.attendingPlayerIds.includes(playerId)) {
         showToast('Deze speler is niet meer aanwezig op deze speeldag.', true);
         return;
       }
-      const note = document.getElementById('award-note-input').value.trim();
+      const note = (document.getElementById('award-note-input')?.value ?? ui.modal?.payload?.note ?? '').trim();
       await store.addAward(ui.state, {
         id: uid('aw'),
         matchdayId: md.id,

@@ -1,8 +1,8 @@
 {
   "id": "./index.html",
-  "name": "TENNIS OP WOENSDAG — Tussenstop Fantasy",
-  "short_name": "Tennis Woensdag",
-  "description": "TENNIS OP WOENSDAG — Tussenstop Fantasy, dubbels loten en scores bijhouden.",
+  "name": "DE BEEKERS — Tussenstop Fantasy",
+  "short_name": "De Beekers",
+  "description": "DE BEEKERS — Tussenstop Fantasy, dubbels loten en scores bijhouden.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
