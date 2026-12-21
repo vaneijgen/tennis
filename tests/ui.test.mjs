@@ -158,6 +158,9 @@ test('Alle views escapen vijandige speler-/datum-/award-invoer (XSS & attribute 
   assertNoUnescapedInjection(woensdagHtml, 'Woensdag tab');
   assert.match(woensdagHtml, /id="btn-open-matchday-picker"/);
   assert.match(woensdagHtml, /aria-haspopup="dialog"/);
+  // Date selector shows only the date and colors the calendar icon (closed/completed => greyed out)
+  assert.equal(woensdagHtml.includes('matchday-trigger-meta'), false);
+  assert.match(woensdagHtml, /class="matchday-trigger-icon is-closed"/);
   assert.match(woensdagHtml, /id="btn-new-matchday"/);
   assert.match(woensdagHtml, /Nieuwe speeldag/);
   assert.equal(woensdagHtml.includes('+ Woensdag'), false);
@@ -205,6 +208,8 @@ test('Alle views escapen vijandige speler-/datum-/award-invoer (XSS & attribute 
     draftPickedIds: [],
     draftCaptainId: null,
   });
+  assert.match(fantasyOpenHtml, /class="matchday-trigger-icon is-open"/);
+  assert.equal(fantasyOpenHtml.includes('matchday-trigger-meta'), false);
   assert.match(fantasyOpenHtml, /class="fantasy-sticky-bar"/);
   assert.match(fantasyOpenHtml, /id="btn-save-fantasy"/);
   assert.match(fantasyOpenHtml, /id="btn-toggle-absent-fantasy"/);
@@ -265,7 +270,9 @@ test('Alle views escapen vijandige speler-/datum-/award-invoer (XSS & attribute 
 
   // Interclub tab: empty state + populated upcoming/played + XSS escaping
   const interclubEmptyHtml = renderInterclubTab({ ...ui, interclubMatches: [] });
-  assert.match(interclubEmptyHtml, /Heren 35 - 3/);
+  assert.match(interclubEmptyHtml, /<h2 class="card-title">TPC Bocholt<\/h2>/);
+  assert.match(interclubEmptyHtml, /Heren 35 · Afd\. 3/);
+  assert.equal(interclubEmptyHtml.includes('Interclub — Heren 35 - 3'), false);
   assert.match(interclubEmptyHtml, /tennisenpadelvlaanderen\.be\/nl\/tennis\/tennis_interclub/);
   assert.match(interclubEmptyHtml, /Nog geen ontmoetingen gepland/);
 

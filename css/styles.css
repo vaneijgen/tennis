@@ -134,7 +134,7 @@ svg.icon {
   background: var(--rg-green);
   color: #fff;
   padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 12px;
-  border-bottom: 2px solid var(--rg-clay);
+  border-bottom: 3px solid var(--rg-clay);
   position: sticky;
   top: 0;
   z-index: 30;
@@ -755,7 +755,7 @@ body.is-login {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 10px 12px;
+  padding: 8px 12px;
   text-align: left;
   transition: background 0.14s ease;
 }
@@ -769,41 +769,40 @@ body.is-login {
 }
 
 .matchday-trigger-icon {
-  width: 34px;
-  height: 34px;
-  border-radius: 9px;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
   background: var(--rg-green-soft);
   color: var(--rg-green);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  transition: background 0.15s ease, color 0.15s ease;
 }
 
-.matchday-trigger-body {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
+.matchday-trigger-icon.is-open {
+  background: var(--rg-green-soft);
+  color: var(--rg-green);
+}
+
+.matchday-trigger-icon.is-closed {
+  background: var(--rg-bg);
+  color: var(--rg-muted);
+  opacity: 0.72;
+}
+
+.matchday-trigger-icon svg.icon {
+  width: 16px;
+  height: 16px;
 }
 
 .matchday-trigger-title {
+  flex: 1;
+  min-width: 0;
   font-size: 14.5px;
   font-weight: 700;
   color: var(--rg-ink);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.matchday-trigger-meta {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--rg-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2796,7 +2795,7 @@ details.breakdown-details summary::-webkit-details-marker {
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .matchday-trigger-icon,
+  :root:not([data-theme="light"]) .matchday-trigger-icon:not(.is-closed),
   :root:not([data-theme="light"]) .cal-today-btn,
   :root:not([data-theme="light"]) .cal-jump-chip,
   :root:not([data-theme="light"]) .matchday-nav-btn:hover:not(:disabled),
@@ -2833,7 +2832,7 @@ details.breakdown-details summary::-webkit-details-marker {
   }
 }
 
-:root[data-theme="dark"] .matchday-trigger-icon,
+:root[data-theme="dark"] .matchday-trigger-icon:not(.is-closed),
 :root[data-theme="dark"] .cal-today-btn,
 :root[data-theme="dark"] .cal-jump-chip,
 :root[data-theme="dark"] .matchday-nav-btn:hover:not(:disabled),

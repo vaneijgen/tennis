@@ -226,6 +226,13 @@ function renderMatchdayControl(ui, md, { showToolbar = true } = {}) {
       ? sortedMatchdaysAsc[currentIdxAsc + 1]
       : null;
   const summary = getMatchdaySummary(md, ui.state.matches);
+  const todayISO = formatLocalISO();
+  const isClosed =
+    !md ||
+    md.status === 'completed' ||
+    summary.kind === 'completed' ||
+    (Boolean(md.date) && md.date < todayISO);
+  const dateLabel = md ? cleanMatchdayLabel(md.label) : 'Geen speeldag';
   const totalMatchdays = sortedMatchdaysAsc.length;
   const matchdayCountText =
     totalMatchdays === 1 ? 'Maandoverzicht · 1 dag' : `Maandoverzicht · ${totalMatchdays} dagen`;
@@ -249,16 +256,10 @@ function renderMatchdayControl(ui, md, { showToolbar = true } = {}) {
           id="btn-open-matchday-picker"
           aria-haspopup="dialog"
           aria-expanded="${ui.modal?.type === 'matchdayPicker'}"
-          aria-label="Kies speeldag in maandoverzicht"
+          aria-label="Kies speeldag (${escapeHtml(dateLabel)}, ${isClosed ? 'gesloten' : 'open'})"
         >
-          <span class="matchday-trigger-icon" aria-hidden="true">${ICONS.calendar}</span>
-          <span class="matchday-trigger-body">
-            <span class="matchday-trigger-title">${md ? escapeHtml(cleanMatchdayLabel(md.label)) : 'Geen speeldag'}</span>
-            <span class="matchday-trigger-meta">
-              <span class="matchday-status-dot is-${summary.kind}" aria-hidden="true"></span>
-              <span>${escapeHtml(summary.label)} · ${escapeHtml(summary.meta)}</span>
-            </span>
-          </span>
+          <span class="matchday-trigger-icon ${isClosed ? 'is-closed' : 'is-open'}" aria-hidden="true">${ICONS.calendar}</span>
+          <span class="matchday-trigger-title">${escapeHtml(dateLabel)}</span>
           <span class="matchday-trigger-chevron" aria-hidden="true">${ICONS.chevronDown}</span>
         </button>
 
@@ -1226,10 +1227,7 @@ export function renderInterclubTab(ui) {
   return `
     <section class="card interclub-hero-card">
       <div class="card-header">
-        <div>
-          <div class="section-label">TPC Bocholt</div>
-          <h2 class="card-title">Interclub — Heren 35 - 3</h2>
-        </div>
+        <h2 class="card-title">TPC Bocholt</h2>
         <span class="tag tag-green">Heren 35 · Afd. 3</span>
       </div>
       <p class="muted text-xs mb-12">
