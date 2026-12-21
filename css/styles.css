@@ -465,41 +465,37 @@ body.has-modal .fab-enkel {
   animation: fabBallArtSpin 0.42s cubic-bezier(0.22, 1, 0.36, 1) reverse;
 }
 
-/* Zwevende tennisbal-orb tijdens de "geest in een fles" overgang */
+/* Zwevende tennisbal-orb tijdens de "geest in een fles" overgang (pure GPU transform + opacity) */
 .genie-ball-orb {
   position: fixed;
   z-index: 65;
   border-radius: 50%;
   background: #E4A408;
   border: 3px solid var(--rg-green-dark);
-  box-shadow: 0 8px 24px rgba(194, 84, 45, 0.38), 0 0 0 6px rgba(228, 164, 8, 0.22);
+  box-shadow: 0 8px 20px rgba(194, 84, 45, 0.34);
   pointer-events: none;
   overflow: hidden;
-  animation: genieOrbArc 0.46s cubic-bezier(0.22, 0.9, 0.32, 1) forwards;
+  will-change: transform, opacity;
+  animation: genieOrbArc 0.34s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .genie-ball-orb .fab-ball-art {
-  animation: fabBallArtSpin 0.46s linear forwards;
+  will-change: transform;
+  animation: fabBallArtSpin 0.34s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @keyframes genieOrbArc {
   0% {
     opacity: 1;
-    transform: translate(0, 0) scale(1) rotate(0deg);
+    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
   }
-  42% {
-    opacity: 1;
-    transform: translate(calc(var(--orb-tx, -120px) * 0.55), calc(var(--orb-ty, -220px) * 0.72)) scale(1.18) rotate(280deg);
-  }
-  75% {
-    opacity: 0.72;
-    transform: translate(var(--orb-tx, -120px), var(--orb-ty, -220px)) scale(1.55) rotate(520deg);
-    filter: blur(2px);
+  55% {
+    opacity: 0.9;
+    transform: translate3d(calc(var(--orb-tx, -120px) * 0.72), calc(var(--orb-ty, -220px) * 0.8), 0) scale(1.22) rotate(320deg);
   }
   100% {
     opacity: 0;
-    transform: translate(var(--orb-tx, -120px), var(--orb-ty, -220px)) scale(2.2) rotate(720deg);
-    filter: blur(8px);
+    transform: translate3d(var(--orb-tx, -120px), var(--orb-ty, -220px), 0) scale(1.7) rotate(540deg);
   }
 }
 
@@ -3991,120 +3987,78 @@ details.breakdown-details summary::-webkit-details-marker {
   color: var(--rg-ink);
 }
 
-/* Translucent blurred clay-court backdrop voor Losse Enkel modal */
+/* Translucent blurred clay-court backdrop voor Losse Enkel modal (enkel 1 blur-laag voor 60/120fps) */
 .modal-backdrop:has(.modal-casual) {
   background: rgba(20, 42, 33, 0.42);
-  backdrop-filter: blur(8px) saturate(1.18);
-  -webkit-backdrop-filter: blur(8px) saturate(1.18);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
 }
 
 @keyframes genieBackdropIn {
-  from {
-    opacity: 0;
-    backdrop-filter: blur(0px);
-    -webkit-backdrop-filter: blur(0px);
-  }
-  to {
-    opacity: 1;
-    backdrop-filter: blur(8px) saturate(1.18);
-    -webkit-backdrop-filter: blur(8px) saturate(1.18);
-  }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 @keyframes genieBackdropOut {
-  from {
-    opacity: 1;
-  }
-  to {
-    opacity: 0;
-  }
+  from { opacity: 1; }
+  to { opacity: 0; }
 }
 
-/* Mac "Geest in een fles" tennis-animatie bij openen en sluiten */
+/* Vloeiende GPU-versnelde Mac "Geest in een fles" tennis-animatie (enkel transform + opacity) */
 @keyframes genieCourtOpen {
   0% {
-    opacity: 0.25;
-    transform: translate(var(--genie-dx, 120px), var(--genie-dy, 240px)) scale(0.11, 0.14) rotate(-22deg) skewX(-18deg);
-    clip-path: polygon(30% 0%, 70% 0%, 58% 100%, 42% 100%);
-    border-radius: 50%;
-    filter: blur(4px);
+    opacity: 0;
+    transform: translate3d(var(--genie-dx, 120px), var(--genie-dy, 240px), 0) scale(0.14, 0.16) rotate(-18deg) skewX(-10deg);
   }
-  28% {
-    opacity: 0.88;
-    transform: translate(calc(var(--genie-dx, 120px) * 0.46), calc(var(--genie-dy, 240px) * 0.36)) scale(0.36, 0.76) rotate(12deg) skewX(-11deg);
-    clip-path: polygon(8% 0%, 92% 0%, 62% 100%, 38% 100%);
-    border-radius: 28px;
-    filter: blur(1.5px);
+  24% {
+    opacity: 0.92;
   }
-  62% {
+  68% {
     opacity: 1;
-    transform: translate(calc(var(--genie-dx, 120px) * 0.05), -10px) scale(0.92, 1.04) rotate(-2.5deg) skewX(3deg);
-    clip-path: polygon(0% 0%, 100% 0%, 93% 100%, 7% 100%);
-    border-radius: 22px;
-    filter: blur(0px);
-  }
-  82% {
-    opacity: 1;
-    transform: translate(0px, 3px) scale(1.015, 0.99) rotate(0.8deg) skewX(-0.8deg);
-    clip-path: polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%);
-    border-radius: 18px;
+    transform: translate3d(calc(var(--genie-dx, 120px) * 0.03), -6px, 0) scale(1.015, 1.02) rotate(1deg) skewX(1.5deg);
   }
   100% {
     opacity: 1;
-    transform: translate(0px, 0px) scale(1, 1) rotate(0deg) skewX(0deg);
-    clip-path: polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%);
-    border-radius: 16px;
+    transform: translate3d(0, 0, 0) scale(1, 1) rotate(0deg) skewX(0deg);
   }
 }
 
 @keyframes genieCourtClose {
   0% {
     opacity: 1;
-    transform: translate(0px, 0px) scale(1, 1) rotate(0deg) skewX(0deg);
-    clip-path: polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%);
-    border-radius: 16px;
+    transform: translate3d(0, 0, 0) scale(1, 1) rotate(0deg) skewX(0deg);
   }
-  38% {
-    opacity: 0.94;
-    transform: translate(calc(var(--genie-dx, 120px) * 0.16), calc(var(--genie-dy, 240px) * 0.14)) scale(0.62, 0.88) rotate(5deg) skewX(-6deg);
-    clip-path: polygon(4% 0%, 96% 0%, 70% 100%, 30% 100%);
-    border-radius: 26px;
-  }
-  74% {
-    opacity: 0.65;
-    transform: translate(calc(var(--genie-dx, 120px) * 0.66), calc(var(--genie-dy, 240px) * 0.62)) scale(0.24, 0.44) rotate(-14deg) skewX(-16deg);
-    clip-path: polygon(18% 0%, 82% 0%, 58% 100%, 42% 100%);
-    border-radius: 40px;
-    filter: blur(2px);
+  40% {
+    opacity: 0.88;
+    transform: translate3d(calc(var(--genie-dx, 120px) * 0.25), calc(var(--genie-dy, 240px) * 0.22), 0) scale(0.56, 0.68) rotate(-5deg) skewX(-6deg);
   }
   100% {
     opacity: 0;
-    transform: translate(var(--genie-dx, 120px), var(--genie-dy, 240px)) scale(0.08, 0.1) rotate(-32deg) skewX(-20deg);
-    clip-path: polygon(34% 0%, 66% 0%, 54% 100%, 46% 100%);
-    border-radius: 50%;
-    filter: blur(5px);
+    transform: translate3d(var(--genie-dx, 120px), var(--genie-dy, 240px), 0) scale(0.12, 0.12) rotate(-22deg) skewX(-12deg);
   }
 }
 
 .modal-backdrop.is-genie-backdrop-in {
-  animation: genieBackdropIn 0.34s ease-out both;
+  will-change: opacity;
+  animation: genieBackdropIn 0.22s ease-out both;
 }
 
 .modal-backdrop.is-genie-backdrop-out {
-  animation: genieBackdropOut 0.3s ease-in forwards;
+  will-change: opacity;
+  animation: genieBackdropOut 0.2s ease-in forwards;
 }
 
 .modal-casual.is-genie-opening {
   transform-origin: center center;
-  will-change: transform, clip-path, opacity;
-  animation: genieCourtOpen 0.52s cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+  animation: genieCourtOpen 0.36s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .modal-casual.is-genie-closing {
   transform-origin: center center;
-  will-change: transform, clip-path, opacity;
+  will-change: transform, opacity;
   pointer-events: none;
-  animation: genieCourtClose 0.32s cubic-bezier(0.55, 0.04, 0.72, 0.25) forwards;
+  animation: genieCourtClose 0.22s cubic-bezier(0.4, 0, 0.7, 0.2) forwards;
 }
 
 /* Roland Garros transparant/vervaagd gravel tennisveld */
@@ -4112,16 +4066,14 @@ details.breakdown-details summary::-webkit-details-marker {
   font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 14px;
   color: #FFFFFF;
-  background-color: rgba(194, 84, 45, 0.78);
+  background-color: rgba(194, 84, 45, 0.84);
   background-image:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 560' preserveAspectRatio='none'%3E%3Crect x='22' y='22' width='356' height='516' rx='6' fill='none' stroke='%23FFFFFF' stroke-opacity='0.34' stroke-width='2.6'/%3E%3Cline x1='66' y1='22' x2='66' y2='538' stroke='%23FFFFFF' stroke-opacity='0.30' stroke-width='2.1'/%3E%3Cline x1='334' y1='22' x2='334' y2='538' stroke='%23FFFFFF' stroke-opacity='0.30' stroke-width='2.1'/%3E%3Cline x1='66' y1='148' x2='334' y2='148' stroke='%23FFFFFF' stroke-opacity='0.30' stroke-width='2.1'/%3E%3Cline x1='66' y1='412' x2='334' y2='412' stroke='%23FFFFFF' stroke-opacity='0.30' stroke-width='2.1'/%3E%3Cline x1='200' y1='148' x2='200' y2='412' stroke='%23FFFFFF' stroke-opacity='0.28' stroke-width='2.1'/%3E%3Cline x1='200' y1='22' x2='200' y2='36' stroke='%23FFFFFF' stroke-opacity='0.36' stroke-width='2.5'/%3E%3Cline x1='200' y1='524' x2='200' y2='538' stroke='%23FFFFFF' stroke-opacity='0.36' stroke-width='2.5'/%3E%3Cline x1='8' y1='283' x2='392' y2='283' stroke='%234F1B08' stroke-opacity='0.22' stroke-width='5'/%3E%3Cline x1='8' y1='280' x2='392' y2='280' stroke='%23FFFFFF' stroke-opacity='0.52' stroke-width='2.8' stroke-dasharray='7 4'/%3E%3Ccircle cx='8' cy='280' r='4.5' fill='%23FFFFFF' fill-opacity='0.55'/%3E%3Ccircle cx='392' cy='280' r='4.5' fill='%23FFFFFF' fill-opacity='0.55'/%3E%3C/svg%3E"),
     radial-gradient(ellipse at 50% 48%, rgba(242, 138, 86, 0.42) 0%, rgba(194, 84, 45, 0.14) 55%, rgba(118, 38, 16, 0.36) 100%),
-    linear-gradient(165deg, rgba(206, 95, 52, 0.80) 0%, rgba(182, 74, 36, 0.76) 50%, rgba(148, 56, 26, 0.82) 100%);
+    linear-gradient(165deg, rgba(206, 95, 52, 0.84) 0%, rgba(182, 74, 36, 0.80) 50%, rgba(148, 56, 26, 0.86) 100%);
   background-size: 100% 100%, 100% 100%, 100% 100%;
   background-position: center;
   background-repeat: no-repeat;
-  backdrop-filter: blur(18px) saturate(1.25);
-  -webkit-backdrop-filter: blur(18px) saturate(1.25);
   border: 1.5px solid rgba(255, 255, 255, 0.42);
   border-top: 3px solid rgba(255, 255, 255, 0.72);
   box-shadow:
@@ -4131,9 +4083,7 @@ details.breakdown-details summary::-webkit-details-marker {
 }
 
 .modal-casual .modal-header-sticky {
-  background: rgba(168, 66, 30, 0.68);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: rgba(168, 66, 30, 0.86);
   border-bottom: 1.5px solid rgba(255, 255, 255, 0.28);
 }
 
@@ -4282,10 +4232,8 @@ details.breakdown-details summary::-webkit-details-marker {
 }
 
 .modal-casual .set-editor-row {
-  background: rgba(255, 255, 255, 0.86);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  border: 1.5px solid rgba(255, 255, 255, 0.65);
+  background: rgba(255, 255, 255, 0.88);
+  border: 1.5px solid rgba(255, 255, 255, 0.68);
   color: #16211D;
   box-shadow: 0 4px 14px rgba(78, 24, 8, 0.14);
 }
@@ -4364,12 +4312,10 @@ details.breakdown-details summary::-webkit-details-marker {
 }
 
 .modal-casual #btn-casual-add-set {
-  background: rgba(255, 255, 255, 0.18);
-  border: 1.5px dashed rgba(255, 255, 255, 0.65);
+  background: rgba(255, 255, 255, 0.2);
+  border: 1.5px dashed rgba(255, 255, 255, 0.68);
   color: #FFFFFF;
   font-weight: 700;
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
 }
 
 .modal-casual #btn-casual-add-set:hover {
@@ -4398,11 +4344,70 @@ details.breakdown-details summary::-webkit-details-marker {
 }
 
 .modal-casual .modal-actions .btn-outline {
-  background: rgba(255, 255, 255, 0.18);
-  border: 1.5px solid rgba(255, 255, 255, 0.58);
+  background: rgba(255, 255, 255, 0.2);
+  border: 1.5px solid rgba(255, 255, 255, 0.6);
   color: #FFFFFF;
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+}
+
+.stepper-val.is-empty {
+  color: var(--rg-muted);
+  opacity: 0.65;
+}
+
+.casual-confirm-hint {
+  margin: 0 0 10px;
+  padding: 8px 11px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.42);
+  color: #FFFFFF;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.casual-confirm-banner {
+  border-left: 3px solid var(--rg-gold);
+  background: var(--rg-gold-soft);
+  padding: 12px 14px;
+}
+
+.casual-confirm-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.casual-confirm-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.casual-confirm-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.casual-confirm-actions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.casual-pending-card {
+  border-left: 3px solid var(--rg-gold);
+}
+
+.enkels-row.is-pending-confirm {
+  background: var(--rg-gold-soft);
+  border-color: rgba(217, 155, 22, 0.35);
 }
 
 .modal-casual .modal-actions .btn-outline:hover {

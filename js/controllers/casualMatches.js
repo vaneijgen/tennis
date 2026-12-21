@@ -1,12 +1,14 @@
 // Losse enkelwedstrijden controller (buiten Fantasy, wel in Competitie -> Enkels & Stats)
 import { formatLocalISO, parseISODate } from '../data/defaultData.js';
 import { store } from '../store.js';
-import { getCurrentUser, getPlayersMap } from '../ui/utils.js';
+import {
+  getCurrentUser,
+  getPlayersMap,
+  requiresCasualConfirmation,
+} from '../ui/utils.js';
 
 export function openNewCasualMatchModal({ ui, render, captureFocusDescriptor }) {
-  const players = ui.state.players || [];
-  const userId = getCurrentUser(ui)?.id || players[0]?.id || '';
-  const otherId = players.find((p) => p.id !== userId)?.id || '';
+  const userId = getCurrentUser(ui)?.id || ui.state.players?.[0]?.id || '';
   ui.lastModalTriggerSelector = captureFocusDescriptor();
   ui.modal = {
     type: 'casualMatch',
@@ -14,8 +16,8 @@ export function openNewCasualMatchModal({ ui, render, captureFocusDescriptor }) 
       id: null,
       playedAt: formatLocalISO(),
       playerAId: userId,
-      playerBId: otherId,
-      sets: [{ a: 6, b: 4 }],
+      playerBId: '',
+      sets: [{ a: null, b: null }],
       activeSetIdx: 0,
     },
   };
@@ -61,6 +63,19 @@ export function bindCasualMatchEvents({
     });
   });
 
+  document.querySelectorAll('[data-confirm-casual]').forEach((btn) => {
+    bindOnce(btn, 'click', () =>
+      withAction(async () => {
+        const id = btn.dataset.confirmCasual;
+        const userId = getCurrentUser(ui)?.id;
+        if (!id || !userId) return;
+        await store.confirmCasualMatch(ui.state, id, userId);
+        showToast('Score bevestigd!');
+        render();
+      })
+    );
+  });
+
   document.querySelectorAll('[data-delete-casual]').forEach((btn) => {
     bindOnce(btn, 'click', () => {
       const id = btn.dataset.deleteCasual;
@@ -90,15 +105,19 @@ export function bindCasualMatchEvents({
       ui.modal.payload.playedAt = dateEl.value;
     }
     const aEl = document.getElementById('casual-player-a');
-    if (aEl?.value) ui.modal.payload.playerAId = aEl.value;
+    if (aEl) ui.modal.payload.playerAId = aEl.value;
     const bEl = document.getElementById('casual-player-b');
-    if (bEl?.value) ui.modal.payload.playerBId = bEl.value;
+    if (bEl) ui.modal.payload.playerBId = bEl.value;
   };
 
   bindOnce(document.getElementById('casual-player-a'), 'change', (e) => {
     if (ui.modal?.type !== 'casualMatch') return;
     syncLiveCasualFields();
     ui.modal.payload.playerAId = e.target.value;
+    if (ui.modal.payload.playerBId === e.target.value) {
+      ui.modal.payload.playerBId = '';
+    }
+    e.target.blur?.();
     render();
   });
 
@@ -106,6 +125,7 @@ export function bindCasualMatchEvents({
     if (ui.modal?.type !== 'casualMatch') return;
     syncLiveCasualFields();
     ui.modal.payload.playerBId = e.target.value;
+    e.target.blur?.();
     render();
   });
 
@@ -132,7 +152,7 @@ export function bindCasualMatchEvents({
     if (ui.modal?.type !== 'casualMatch') return;
     const sets = ui.modal.payload.sets;
     if (sets.length >= 3) return;
-    sets.push({ a: 0, b: 0 });
+    sets.push({ a: null, b: null });
     ui.modal.payload.activeSetIdx = sets.length - 1;
     render();
   });
@@ -173,9 +193,11 @@ export function bindCasualMatchEvents({
       if (!sets[idx]) return;
       ui.modal.payload.activeSetIdx = idx;
       if (side === 'a') {
-        sets[idx].a = Math.max(0, Math.min(20, sets[idx].a + delta));
+        const cur = sets[idx].a;
+        sets[idx].a = cur == null ? (delta > 0 ? 1 : 0) : Math.max(0, Math.min(20, cur + delta));
       } else {
-        sets[idx].b = Math.max(0, Math.min(20, sets[idx].b + delta));
+        const cur = sets[idx].b;
+        sets[idx].b = cur == null ? (delta > 0 ? 1 : 0) : Math.max(0, Math.min(20, cur + delta));
       }
       render();
     });
@@ -184,11 +206,15 @@ export function bindCasualMatchEvents({
   bindOnce(document.getElementById('btn-confirm-casual-match'), 'click', () =>
     withAction(async () => {
       if (ui.modal?.type !== 'casualMatch') return;
-      const playerAId = document.getElementById('casual-player-a')?.value || ui.modal.payload.playerAId;
-      const playerBId = document.getElementById('casual-player-b')?.value || ui.modal.payload.playerBId;
+      const playerAId = document.getElementById('casual-player-a')?.value ?? ui.modal.payload.playerAId;
+      const playerBId = document.getElementById('casual-player-b')?.value ?? ui.modal.payload.playerBId;
       const playedAt = (document.getElementById('casual-date-input')?.value || ui.modal.payload.playedAt || '').trim();
 
-      if (!playerAId || !playerBId || playerAId === playerBId) {
+      if (!playerAId || !playerBId) {
+        showToast('Kies een tegenstander.', true);
+        return;
+      }
+      if (playerAId === playerBId) {
         showToast('Kies twee verschillende spelers.', true);
         return;
       }
@@ -197,26 +223,50 @@ export function bindCasualMatchEvents({
         return;
       }
 
-      const finalSets = ui.modal.payload.sets.filter((s, idx) => idx === 0 || s.a > 0 || s.b > 0);
+      const rawSets = ui.modal.payload.sets || [];
+      const firstSet = rawSets[0];
+      if (!firstSet || (firstSet.a == null && firstSet.b == null)) {
+        showToast('Vul eerst de score in.', true);
+        return;
+      }
+
+      const finalSets = rawSets
+        .filter((s, idx) => idx === 0 || s.a != null || s.b != null)
+        .map((s) => ({ a: s.a ?? 0, b: s.b ?? 0 }))
+        .filter((s, idx) => idx === 0 || s.a > 0 || s.b > 0);
       const isEdit = Boolean(ui.modal.payload.id);
-      await store.saveCasualMatch(ui.state, {
+      const playersMap = getPlayersMap(ui.state);
+      const userId = getCurrentUser(ui)?.id || null;
+      const needsConfirm = requiresCasualConfirmation(playersMap, playerAId, playerBId);
+      const saved = await store.saveCasualMatch(ui.state, {
         id: ui.modal.payload.id || null,
         playedAt,
         playerAId,
         playerBId,
         sets: finalSets,
-        createdBy: ui.modal.payload.createdBy || getCurrentUser(ui)?.id || null,
+        confirmationStatus: needsConfirm ? 'pending' : 'confirmed',
+        confirmedBy: needsConfirm ? null : userId,
+        createdBy: userId,
       });
+      const opponentId = saved.playerAId === userId ? saved.playerBId : saved.playerAId;
+      const opponentName = playersMap.get(opponentId)?.shortName || 'je tegenstander';
       ui.modal = null;
+      const msg = needsConfirm
+        ? isEdit
+          ? `Score bijgewerkt — wacht op bevestiging van ${opponentName}.`
+          : `Losse enkel opgeslagen — wacht op bevestiging van ${opponentName}.`
+        : isEdit
+          ? 'Losse enkel bijgewerkt.'
+          : 'Losse enkel toegevoegd.';
       if (!isEdit && (ui.activeTab !== 'competitie' || ui.competitieSubTab !== 'enkels')) {
         ui.activeTab = 'competitie';
         ui.competitieSubTab = 'enkels';
         syncRouteHash?.(false);
-        showToast('Losse enkel toegevoegd.');
+        showToast(msg);
         render({ scrollTop: true, scrollBehavior: 'instant' });
         return;
       }
-      showToast(isEdit ? 'Losse enkel bijgewerkt.' : 'Losse enkel toegevoegd.');
+      showToast(msg);
       render();
       restoreFocusAfterModal();
     })

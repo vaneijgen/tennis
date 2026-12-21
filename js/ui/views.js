@@ -21,6 +21,7 @@ import { evaluateMatchScore, formatMatchScore } from '../matchScore.js';
 import { computeFunnyHighlights, computePlayerStats } from '../stats.js';
 import { ICONS } from './icons.js';
 import {
+  canUserConfirmCasualMatch,
   casualToMatchShape,
   escapeHtml,
   getAllStatsMatches,
@@ -29,6 +30,7 @@ import {
   getPlayersMap,
   getSelectedMatchday,
   initials,
+  isCasualConfirmed,
   isDoublesMatch,
   isSinglesMatch,
   safeHexColor,
@@ -481,8 +483,38 @@ export function renderWoensdagTab(ui) {
     </section>
   ` : '';
 
+  const pendingMyCasualConfirmations = (ui.state.casualMatches || []).filter((cm) =>
+    canUserConfirmCasualMatch(cm, user.id)
+  );
+  const pendingCasualBannerHtml = pendingMyCasualConfirmations.length > 0 ? `
+    <section class="card casual-confirm-banner" aria-label="Scores om te bevestigen">
+      <div class="section-label">Bevestig losse enkel</div>
+      <div class="casual-confirm-list">
+        ${pendingMyCasualConfirmations.map((cm) => {
+          const pA = playersMap.get(cm.playerAId);
+          const pB = playersMap.get(cm.playerBId);
+          const scoreText = formatMatchScore(cm, ', ');
+          const submitterName = playersMap.get(cm.createdBy)?.shortName || 'Je tegenstander';
+          return `
+            <div class="casual-confirm-item">
+              <div class="casual-confirm-copy">
+                <strong>${escapeHtml(pA?.shortName || '?')} vs ${escapeHtml(pB?.shortName || '?')} · ${escapeHtml(scoreText)}</strong>
+                <span class="muted text-xs">${escapeHtml(submitterName)} gaf deze uitslag door (${escapeHtml(cleanMatchdayLabel(formatMatchdayLabel(cm.playedAt)))})</span>
+              </div>
+              <div class="casual-confirm-actions">
+                <button type="button" class="btn btn-green btn-sm" data-confirm-casual="${escapeHtml(cm.id)}">Bevestig</button>
+                <button type="button" class="btn btn-outline btn-sm" data-edit-casual="${escapeHtml(cm.id)}">Aanpassen</button>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    </section>
+  ` : '';
+
   return `
     ${renderMatchdayControl(ui, md, { showToolbar: true })}
+    ${pendingCasualBannerHtml}
 
     ${md ? `
       ${isDrafted ? `
@@ -1166,11 +1198,16 @@ export function renderEnkelsTab(ui) {
       };
     });
 
-  const casualSingles = (ui.state.casualMatches || []).map((cm) =>
-    casualToMatchShape(cm, playersMap)
-  );
+  const allCasualMatches = ui.state.casualMatches || [];
+  const pendingCasual = allCasualMatches
+    .filter((cm) => !isCasualConfirmed(cm))
+    .map((cm) => casualToMatchShape(cm, playersMap))
+    .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+  const confirmedCasual = allCasualMatches
+    .filter((cm) => isCasualConfirmed(cm))
+    .map((cm) => casualToMatchShape(cm, playersMap));
 
-  const allSingles = [...matchdaySingles, ...casualSingles].sort((a, b) => {
+  const allSingles = [...matchdaySingles, ...confirmedCasual].sort((a, b) => {
     const da = String(a.date || '');
     const db = String(b.date || '');
     return db.localeCompare(da) || ((b.roundNumber || 0) - (a.roundNumber || 0)) || ((b.courtNumber || 0) - (a.courtNumber || 0));
@@ -1196,9 +1233,76 @@ export function renderEnkelsTab(ui) {
         </button>
       </div>
       <p class="muted text-xs m-0">
-        Toont zowel enkels uit een speeldag (met 6 spelers, telt mee in Fantasy) als losse enkels (telt enkel mee in dit klassement &amp; Stats).
+        Enkels tussen vaste spelers tellen mee in het klassement en Stats zodra de andere speler de score bevestigt.
       </p>
     </section>
+
+    ${pendingCasual.length > 0 ? `
+      <section class="card casual-pending-card">
+        <div class="card-header">
+          <div>
+            <div class="section-label">Actie nodig</div>
+            <h2 class="card-title">Wacht op bevestiging (${pendingCasual.length})</h2>
+          </div>
+        </div>
+        <div class="enkels-list">
+          ${pendingCasual.map((m) => {
+            const pA = playersMap.get(m.teamAIds?.[0]);
+            const pB = playersMap.get(m.teamBIds?.[0]);
+            const scoreEval = evaluateMatchScore(m);
+            const scoreText = formatMatchScore(m, ', ');
+            const dateLabel = m.date ? cleanMatchdayLabel(m.label || formatMatchdayLabel(m.date)) : m.label;
+            const rawCm = allCasualMatches.find((cm) => cm.id === m.id);
+            const canConfirm = canUserConfirmCasualMatch(rawCm, viewerId);
+            const waitingForId = m.createdBy === m.teamAIds?.[0] ? m.teamBIds?.[0] : m.teamAIds?.[0];
+            const waitingForName = playersMap.get(waitingForId)?.shortName || 'de tegenstander';
+            const canManage = Boolean(
+              user?.isAdmin ||
+                m.createdBy === viewerId ||
+                m.teamAIds?.[0] === viewerId ||
+                m.teamBIds?.[0] === viewerId
+            );
+            return `
+              <div class="enkels-row is-pending-confirm">
+                <div class="enkels-row-top">
+                  <div class="enkels-row-meta">
+                    <span class="tag tag-neutral tag-mini">Wacht op ${escapeHtml(waitingForName)}</span>
+                    <span class="interclub-date">${escapeHtml(dateLabel)}</span>
+                  </div>
+                  <span class="tag tag-gold tag-mini">${escapeHtml(scoreText)}</span>
+                </div>
+                <div class="enkels-players">
+                  <button type="button" class="enkels-player-link ${scoreEval.aWon ? 'is-winner' : ''}" data-open-player="${escapeHtml(m.teamAIds?.[0] || '')}">
+                    ${escapeHtml(pA?.shortName || m.teamAIds?.[0] || '?')}
+                  </button>
+                  <span class="muted text-xs">vs.</span>
+                  <button type="button" class="enkels-player-link ${scoreEval.bWon ? 'is-winner' : ''}" data-open-player="${escapeHtml(m.teamBIds?.[0] || '')}">
+                    ${escapeHtml(pB?.shortName || m.teamBIds?.[0] || '?')}
+                  </button>
+                </div>
+                ${canConfirm || canManage ? `
+                  <div class="interclub-row-actions">
+                    ${canConfirm ? `
+                      <button type="button" class="btn btn-green btn-sm" data-confirm-casual="${escapeHtml(m.id)}">
+                        Bevestig score
+                      </button>
+                    ` : ''}
+                    ${canManage ? `
+                      <button type="button" class="btn btn-outline btn-sm" data-edit-casual="${escapeHtml(m.id)}">
+                        ${canConfirm ? 'Aanpassen' : 'Bewerken'}
+                      </button>
+                      <button type="button" class="btn-ghost interclub-delete-btn" data-delete-casual="${escapeHtml(m.id)}" aria-label="Verwijder losse enkel">
+                        Verwijder
+                      </button>
+                    ` : ''}
+                  </div>
+                ` : ''}
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </section>
+    ` : ''}
 
     ${singlesStats.length > 0 ? `
       <section class="card">

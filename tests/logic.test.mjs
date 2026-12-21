@@ -896,6 +896,28 @@ test('Losse enkels: opslaan/verwijderen, blokkeren gastverwijdering, buiten Fant
     // Verwijderen werkt netjes
     await store.deleteCasualMatch(state, saved.id);
     assert.equal(state.casualMatches.length, 0);
+
+    // Wedstrijd tussen twee vaste spelers vereist bevestiging door de tegenstander
+    const regularIds = state.players.filter((p) => !p.isReplacement).slice(0, 2).map((p) => p.id);
+    const pendingMatch = await store.saveCasualMatch(state, {
+      playedAt: '2026-12-21',
+      playerAId: regularIds[0],
+      playerBId: regularIds[1],
+      sets: [{ a: 6, b: 4 }],
+      createdBy: regularIds[0],
+    });
+    assert.equal(pendingMatch.confirmationStatus, 'pending');
+    // Telt nog niet mee in Stats zolang niet bevestigd
+    assert.equal(getAllStatsMatches(state).length, 0);
+    // Indiener mag niet zelf bevestigen
+    await assert.rejects(
+      () => store.confirmCasualMatch(state, pendingMatch.id, regularIds[0]),
+      /eigen ingegeven score/
+    );
+    // Tegenstander bevestigt -> telt nu wel mee in Stats
+    await store.confirmCasualMatch(state, pendingMatch.id, regularIds[1]);
+    assert.equal(state.casualMatches[0].confirmationStatus, 'confirmed');
+    assert.equal(getAllStatsMatches(state).length, 1);
   } finally {
     CONFIG.SUPABASE_URL = prevUrl;
   }

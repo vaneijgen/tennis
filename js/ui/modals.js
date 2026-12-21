@@ -27,6 +27,7 @@ import {
   getPlayersMap,
   getSelectedMatchday,
   initials,
+  requiresCasualConfirmation,
   safeHexColor,
   safeTennisStatsId,
 } from './utils.js';
@@ -40,10 +41,16 @@ export function renderSetEditor({
   nameB,
   attrPrefix = '',
   showPresets = true,
+  allowEmpty = false,
 }) {
-  const safeSets = Array.isArray(sets) && sets.length > 0 ? sets : [{ a: 6, b: 4 }];
+  const safeSets = Array.isArray(sets) && sets.length > 0
+    ? sets
+    : [allowEmpty ? { a: null, b: null } : { a: 6, b: 4 }];
   const activeIdx = Math.min(activeSetIdx, safeSets.length - 1);
-  const previewSets = safeSets.filter((s, idx) => idx === 0 || s.a > 0 || s.b > 0);
+  const previewSets = safeSets
+    .filter((s, idx) => idx === 0 || (s?.a != null || s?.b != null))
+    .map((s) => ({ a: s?.a ?? 0, b: s?.b ?? 0 }));
+  const firstEmpty = allowEmpty && safeSets[0]?.a == null && safeSets[0]?.b == null;
   const preview = evaluateMatchScore({ sets: previewSets });
   const outcomeLabel = preview.aWon
     ? `Winnaar: ${nameA}`
@@ -61,8 +68,12 @@ export function renderSetEditor({
 
     <div class="set-editor-list">
       ${safeSets.map((s, idx) => {
-        const done = isCompletedSet(s.a, s.b);
+        const hasValue = s?.a != null || s?.b != null;
+        const done = hasValue && isCompletedSet(s?.a ?? 0, s?.b ?? 0);
         const isActive = idx === activeIdx;
+        const displayA = s?.a == null ? '–' : s.a;
+        const displayB = s?.b == null ? '–' : s.b;
+        const total = (s?.a ?? 0) + (s?.b ?? 0);
         return `
           <div class="set-editor-row ${isActive ? 'active' : ''}" data-${p}select-set="${idx}">
             <div class="set-editor-top">
@@ -70,7 +81,7 @@ export function renderSetEditor({
                 <strong class="text-sm">Set ${idx + 1}</strong>
                 ${done
                   ? `<span class="tag tag-green tag-mini">Afgewerkt</span>`
-                  : s.a + s.b > 0
+                  : hasValue && total > 0
                     ? `<span class="tag tag-neutral tag-mini">Onafgewerkt</span>`
                     : ''}
               </div>
@@ -80,7 +91,7 @@ export function renderSetEditor({
               <div class="stepper-box compact">
                 <div class="stepper-controls compact">
                   <button type="button" class="stepper-btn" data-${p}step-score="a" data-set-idx="${idx}" data-delta="-1" aria-label="Set ${idx + 1} score A verlagen">−</button>
-                  <span class="stepper-val">${s.a}</span>
+                  <span class="stepper-val ${s?.a == null ? 'is-empty' : ''}">${displayA}</span>
                   <button type="button" class="stepper-btn" data-${p}step-score="a" data-set-idx="${idx}" data-delta="1" aria-label="Set ${idx + 1} score A verhogen">+</button>
                 </div>
               </div>
@@ -88,7 +99,7 @@ export function renderSetEditor({
               <div class="stepper-box compact">
                 <div class="stepper-controls compact">
                   <button type="button" class="stepper-btn" data-${p}step-score="b" data-set-idx="${idx}" data-delta="-1" aria-label="Set ${idx + 1} score B verlagen">−</button>
-                  <span class="stepper-val">${s.b}</span>
+                  <span class="stepper-val ${s?.b == null ? 'is-empty' : ''}">${displayB}</span>
                   <button type="button" class="stepper-btn" data-${p}step-score="b" data-set-idx="${idx}" data-delta="1" aria-label="Set ${idx + 1} score B verhogen">+</button>
                 </div>
               </div>
@@ -116,8 +127,10 @@ export function renderSetEditor({
     ` : ''}
 
     <div class="score-summary-bar">
-      <div><strong>${escapeHtml(formatMatchScore({ sets: previewSets }, ', '))}</strong> · ${preview.gamesA}–${preview.gamesB} games · ${preview.setsWonA}–${preview.setsWonB} sets</div>
-      <div class="score-outcome">${escapeHtml(outcomeLabel)}</div>
+      ${firstEmpty
+        ? `<div class="muted">Vul de score in met + / −</div>`
+        : `<div><strong>${escapeHtml(formatMatchScore({ sets: previewSets }, ', '))}</strong> · ${preview.gamesA}–${preview.gamesB} games · ${preview.setsWonA}–${preview.setsWonB} sets</div>
+           <div class="score-outcome">${escapeHtml(outcomeLabel)}</div>`}
     </div>
   `;
 }
@@ -823,14 +836,15 @@ export function renderModal(ui) {
   if (type === 'casualMatch') {
     const isEdit = Boolean(payload?.id);
     const players = ui.state.players || [];
-    const playerAId = payload?.playerAId || getCurrentUser(ui)?.id || players[0]?.id || '';
-    const playerBId =
-      payload?.playerBId ||
-      players.find((p) => p.id !== playerAId)?.id ||
-      '';
+    const currentUserId = getCurrentUser(ui)?.id || '';
+    const playerAId = payload?.playerAId ?? currentUserId;
+    const playerBId = payload?.playerBId ?? '';
     const dateVal = parseISODate(payload?.playedAt) ? payload.playedAt : formatLocalISO();
-    const nameA = playersMap.get(playerAId)?.shortName || 'Speler A';
-    const nameB = playersMap.get(playerBId)?.shortName || 'Speler B';
+    const nameA = playersMap.get(playerAId)?.shortName || 'Jij';
+    const nameB = playerBId ? playersMap.get(playerBId)?.shortName || 'Speler B' : 'Tegenstander';
+    const needsConfirm = Boolean(playerAId && playerBId && requiresCasualConfirmation(playersMap, playerAId, playerBId));
+    const opponentId = playerAId === currentUserId ? playerBId : playerAId;
+    const opponentName = playersMap.get(opponentId)?.shortName || 'de andere speler';
 
     return `
       <div class="modal-backdrop" id="modal-backdrop">
@@ -853,7 +867,8 @@ export function renderModal(ui) {
             <div class="form-field">
               <label for="casual-player-b">Speler B</label>
               <select id="casual-player-b">
-                ${players.map((p) => `<option value="${escapeHtml(p.id)}" ${p.id === playerBId ? 'selected' : ''}>${escapeHtml(p.shortName || String(p.name || '').split(' ')[0])}${p.isReplacement ? ' (gast)' : ''}</option>`).join('')}
+                <option value="" ${!playerBId ? 'selected' : ''}>Kies speler...</option>
+                ${players.filter((p) => p.id !== playerAId).map((p) => `<option value="${escapeHtml(p.id)}" ${p.id === playerBId ? 'selected' : ''}>${escapeHtml(p.shortName || String(p.name || '').split(' ')[0])}${p.isReplacement ? ' (gast)' : ''}</option>`).join('')}
               </select>
             </div>
           </div>
@@ -863,6 +878,12 @@ export function renderModal(ui) {
             <input type="date" id="casual-date-input" value="${escapeHtml(dateVal)}" />
           </div>
 
+          ${needsConfirm ? `
+            <div class="casual-confirm-hint">
+              ${escapeHtml(opponentName)} moet deze score na opslaan nog bevestigen.
+            </div>
+          ` : ''}
+
           ${renderSetEditor({
             sets: payload?.sets,
             activeSetIdx: payload?.activeSetIdx ?? Math.max(0, (payload?.sets?.length || 1) - 1),
@@ -870,6 +891,7 @@ export function renderModal(ui) {
             nameB,
             attrPrefix: 'casual',
             showPresets: false,
+            allowEmpty: true,
           })}
 
           <div class="modal-actions mt-12">

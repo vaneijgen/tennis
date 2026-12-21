@@ -72,9 +72,29 @@ export function isSinglesMatch(m) {
   return (m?.teamAIds?.length || 0) === 1 && (m?.teamBIds?.length || 0) === 1;
 }
 
+export function isRegularPlayer(player) {
+  return Boolean(player && !player.isReplacement);
+}
+
+export function requiresCasualConfirmation(playersMap, playerAId, playerBId) {
+  return isRegularPlayer(playersMap?.get(playerAId)) && isRegularPlayer(playersMap?.get(playerBId));
+}
+
+export function isCasualConfirmed(cm) {
+  return cm?.confirmationStatus !== 'pending';
+}
+
+export function canUserConfirmCasualMatch(cm, viewerId) {
+  if (!cm || !viewerId || cm.confirmationStatus !== 'pending') return false;
+  const isParticipant = cm.playerAId === viewerId || cm.playerBId === viewerId;
+  if (!isParticipant) return false;
+  return cm.createdBy !== viewerId;
+}
+
 export function casualToMatchShape(cm, playersMap = null) {
   const pA = playersMap?.get(cm.playerAId);
   const pB = playersMap?.get(cm.playerBId);
+  const confirmed = isCasualConfirmed(cm);
   return {
     id: cm.id,
     matchdayId: null,
@@ -89,8 +109,11 @@ export function casualToMatchShape(cm, playersMap = null) {
     scoreA: cm.scoreA,
     scoreB: cm.scoreB,
     sets: Array.isArray(cm.sets) ? cm.sets : null,
-    completed: true,
+    completed: confirmed,
     isCasual: true,
+    confirmationStatus: confirmed ? 'confirmed' : 'pending',
+    confirmedBy: cm.confirmedBy || null,
+    confirmedAt: cm.confirmedAt || null,
     createdBy: cm.createdBy || null,
   };
 }
@@ -98,7 +121,9 @@ export function casualToMatchShape(cm, playersMap = null) {
 export function getAllStatsMatches(state) {
   const playersMap = getPlayersMap(state);
   const matchdayMatches = state?.matches || [];
-  const casual = (state?.casualMatches || []).map((cm) => casualToMatchShape(cm, playersMap));
+  const casual = (state?.casualMatches || [])
+    .filter((cm) => isCasualConfirmed(cm))
+    .map((cm) => casualToMatchShape(cm, playersMap));
   return casual.length > 0 ? [...matchdayMatches, ...casual] : matchdayMatches;
 }
 

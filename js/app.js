@@ -784,7 +784,7 @@ function spawnGenieBallOrb(srcRect) {
 
   const cleanup = () => orb.remove();
   orb.addEventListener('animationend', cleanup, { once: true });
-  setTimeout(cleanup, 650);
+  setTimeout(cleanup, 420);
 }
 
 function playGenieModalOpenAnimation() {
@@ -798,16 +798,18 @@ function playGenieModalOpenAnimation() {
 
   modalEl.classList.remove('is-entering', 'is-genie-closing');
   backdropEl.classList.remove('is-entering', 'is-genie-backdrop-out');
-  void modalEl.offsetWidth;
   backdropEl.classList.add('is-genie-backdrop-in');
   modalEl.classList.add('is-genie-opening');
 
+  let finished = false;
   const finishOpen = () => {
+    if (finished) return;
+    finished = true;
     modalEl.classList.remove('is-genie-opening');
     backdropEl.classList.remove('is-genie-backdrop-in');
   };
   modalEl.addEventListener('animationend', finishOpen, { once: true });
-  setTimeout(finishOpen, 620);
+  setTimeout(finishOpen, 450);
 }
 
 function triggerFabCatchBounce() {
@@ -818,7 +820,7 @@ function triggerFabCatchBounce() {
   fabEl.classList.add('is-catching');
   const cleanup = () => fabEl.classList.remove('is-catching');
   fabEl.addEventListener('animationend', cleanup, { once: true });
-  setTimeout(cleanup, 480);
+  setTimeout(cleanup, 360);
 }
 
 function launchCasualModalFromBall() {
@@ -848,16 +850,12 @@ function launchCasualModalFromBall() {
 
   fabLaunchInProgress = true;
   casualOpenedFromBall = true;
-  fabEl.classList.remove('is-catching');
-  fabEl.classList.add('is-launching');
+  pendingGenieOpen = true;
   spawnGenieBallOrb(lastFabRect);
-
+  openNewCasualMatchModal({ ui, render, captureFocusDescriptor });
   setTimeout(() => {
-    fabEl.classList.remove('is-launching');
     fabLaunchInProgress = false;
-    pendingGenieOpen = true;
-    openNewCasualMatchModal({ ui, render, captureFocusDescriptor });
-  }, 190);
+  }, 180);
 }
 
 function closeModalWithOptionalGenie({ fromSwipe = false } = {}) {
@@ -901,7 +899,6 @@ function closeModalWithOptionalGenie({ fromSwipe = false } = {}) {
   modalEl.style.setProperty('--genie-dy', `${dy}px`);
   modalEl.classList.remove('is-entering', 'is-genie-opening');
   backdropEl.classList.remove('is-entering', 'is-genie-backdrop-in');
-  void modalEl.offsetWidth;
   modalEl.classList.add('is-genie-closing');
   backdropEl.classList.add('is-genie-backdrop-out');
 
@@ -917,7 +914,7 @@ function closeModalWithOptionalGenie({ fromSwipe = false } = {}) {
     triggerFabCatchBounce();
   };
   modalEl.addEventListener('animationend', finalizeClose, { once: true });
-  setTimeout(finalizeClose, 380);
+  setTimeout(finalizeClose, 300);
 }
 
 function updateShellChrome(user) {
@@ -1161,7 +1158,8 @@ function render({ scrollTop = false, scrollBehavior = 'smooth' } = {}) {
     }
   }
   if ((mainChanged || modalChanged) && focusSelector && !scrollTop) {
-    document.querySelector(focusSelector)?.focus({ preventScroll: true });
+    const el = document.querySelector(focusSelector);
+    if (el && el.tagName !== 'SELECT') el.focus({ preventScroll: true });
   }
 }
 

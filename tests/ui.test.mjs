@@ -547,6 +547,25 @@ test('Alle 6 modals renderen schoon en escapen vijandige payloads', () => {
   assert.equal(casualModalHtml.includes('data-casual-preset-score'), false);
   assertNoUnescapedInjection(casualModalHtml, 'Casual match modal');
 
+  // Nieuwe losse enkel start met eigen speler links, geen standaard tegenstander rechts en lege score
+  const freshCasualModalHtml = renderModal({
+    ...ui,
+    modal: {
+      type: 'casualMatch',
+      payload: {
+        id: null,
+        playedAt: '2026-12-21',
+        playerAId: ui.currentUserId,
+        playerBId: '',
+        sets: [{ a: null, b: null }],
+        activeSetIdx: 0,
+      },
+    },
+  });
+  assert.match(freshCasualModalHtml, /<option value="" selected>Kies speler\.\.\.<\/option>/);
+  assert.match(freshCasualModalHtml, /Vul de score in met \+ \/ −/);
+  assert.match(freshCasualModalHtml, /stepper-val is-empty">–</);
+
   // Matchday summary helper
   const summary = getMatchdaySummary(ui.state.matchdays[0], ui.state.matches);
   assert.equal(summary.kind, 'completed');
@@ -675,4 +694,60 @@ test('Tennisbal FAB enkel zichtbaar op huidige actieve speeldag van de homepagin
     ],
   };
   assert.equal(getCurrentMatchdayId(fallbackState, '2026-12-21'), 'md-old-open');
+});
+
+test('Losse enkel tussen vaste spelers toont bevestigingsverzoek aan tegenstander', () => {
+  const baseState = {
+    players: [
+      { id: 'reg-1', name: 'Tom Test', shortName: 'Tom', points: 25, isReplacement: false, avatarColor: '#0F4C3A' },
+      { id: 'reg-2', name: 'Bart Test', shortName: 'Bart', points: 20, isReplacement: false, avatarColor: '#C2542D' },
+    ],
+    matchdays: [
+      { id: 'md-1', date: '2026-12-23', label: 'Woensdag 23 dec', status: 'open', attendingPlayerIds: [], rsvp: {} },
+    ],
+    matches: [],
+    awards: [],
+    fantasyPicks: [],
+    casualMatches: [
+      {
+        id: 'cm-pend',
+        playedAt: '2026-12-21',
+        playerAId: 'reg-1',
+        playerBId: 'reg-2',
+        scoreA: 6,
+        scoreB: 4,
+        sets: [{ a: 6, b: 4 }],
+        confirmationStatus: 'pending',
+        createdBy: 'reg-1',
+      },
+    ],
+  };
+
+  // Indiener ziet "Wacht op Bart" maar geen "Bevestig score"-knop
+  const submitterEnkels = renderCompetitieTab({
+    state: baseState,
+    currentUserId: 'reg-1',
+    activeTab: 'competitie',
+    competitieSubTab: 'enkels',
+  });
+  assert.match(submitterEnkels, /Wacht op bevestiging \(1\)/);
+  assert.match(submitterEnkels, /Wacht op Bart/);
+  assert.equal(submitterEnkels.includes('data-confirm-casual="cm-pend"'), false);
+
+  // Tegenstander ziet zowel op Home als bij Enkels een directe "Bevestig"-knop
+  const opponentEnkels = renderCompetitieTab({
+    state: baseState,
+    currentUserId: 'reg-2',
+    activeTab: 'competitie',
+    competitieSubTab: 'enkels',
+  });
+  assert.match(opponentEnkels, /data-confirm-casual="cm-pend"/);
+  const opponentHome = renderWoensdagTab({
+    state: baseState,
+    currentUserId: 'reg-2',
+    activeTab: 'woensdag',
+    selectedMatchdayId: 'md-1',
+  });
+  assert.match(opponentHome, /Bevestig losse enkel/);
+  assert.match(opponentHome, /data-confirm-casual="cm-pend"/);
 });

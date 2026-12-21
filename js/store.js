@@ -217,6 +217,9 @@ const mapCasualMatchFromDb = (r) => ({
   scoreA: r.score_a,
   scoreB: r.score_b,
   sets: Array.isArray(r.sets) ? r.sets : null,
+  confirmationStatus: r.confirmation_status === 'pending' ? 'pending' : 'confirmed',
+  confirmedBy: r.confirmed_by || null,
+  confirmedAt: r.confirmed_at || null,
   createdBy: r.created_by || null,
   createdAt: r.created_at || null,
 });
@@ -716,11 +719,15 @@ export const store = {
   },
 
   async saveCasualMatch(state, match) {
-    if (!match?.playerAId || !match?.playerBId || match.playerAId === match.playerBId) {
+    if (!match?.playerAId || !match?.playerBId) {
+      throw new Error('Kies twee spelers.');
+    }
+    if (match.playerAId === match.playerBId) {
       throw new Error('Kies twee verschillende spelers.');
     }
     const cleanSets = (Array.isArray(match.sets) ? match.sets : [])
       .slice(0, 3)
+      .filter((s, idx) => idx === 0 || (s?.a != null && s.a !== '') || (s?.b != null && s.b !== ''))
       .map((s) => ({
         a: Math.max(0, Math.min(20, Math.round(Number(s?.a) || 0))),
         b: Math.max(0, Math.min(20, Math.round(Number(s?.b) || 0))),
@@ -731,6 +738,17 @@ export const store = {
     }
     const safeA = Math.max(0, Math.min(60, cleanSets.reduce((sum, s) => sum + s.a, 0)));
     const safeB = Math.max(0, Math.min(60, cleanSets.reduce((sum, s) => sum + s.b, 0)));
+    const playersList = Array.isArray(state?.players) ? state.players : [];
+    const pA = playersList.find((p) => p.id === match.playerAId);
+    const pB = playersList.find((p) => p.id === match.playerBId);
+    const needsConfirm = Boolean(pA && pB && !pA.isReplacement && !pB.isReplacement);
+    const confirmationStatus =
+      match.confirmationStatus === 'pending' || match.confirmationStatus === 'confirmed'
+        ? match.confirmationStatus
+        : needsConfirm
+          ? 'pending'
+          : 'confirmed';
+    const isConfirmed = confirmationStatus === 'confirmed';
     const saved = {
       id: match.id || uid('cm'),
       playedAt: match.playedAt,
@@ -739,12 +757,15 @@ export const store = {
       scoreA: safeA,
       scoreB: safeB,
       sets: cleanSets,
+      confirmationStatus,
+      confirmedBy: isConfirmed ? (match.confirmedBy || null) : null,
+      confirmedAt: isConfirmed ? (match.confirmedAt || new Date().toISOString()) : null,
       createdBy: match.createdBy || null,
     };
 
     const sb = await getSupabase();
     if (sb) {
-      const { error } = await sb.from('casual_matches').upsert({
+      const fullPayload = {
         id: saved.id,
         played_at: saved.playedAt,
         player_a_id: saved.playerAId,
@@ -752,8 +773,26 @@ export const store = {
         score_a: saved.scoreA,
         score_b: saved.scoreB,
         sets: saved.sets,
+        confirmation_status: saved.confirmationStatus,
+        confirmed_by: saved.confirmedBy,
+        confirmed_at: saved.confirmedAt,
         created_by: saved.createdBy,
-      });
+      };
+      let { error } = await sb.from('casual_matches').upsert(fullPayload);
+      if (error && /confirmation_status|confirmed_by|confirmed_at/i.test(`${error.code || ''} ${error.message || ''}`)) {
+        console.warn('Bevestigingskolommen ontbreken nog in Supabase; voer supabase/casual-matches.sql opnieuw uit.');
+        const fallbackPayload = {
+          id: saved.id,
+          played_at: saved.playedAt,
+          player_a_id: saved.playerAId,
+          player_b_id: saved.playerBId,
+          score_a: saved.scoreA,
+          score_b: saved.scoreB,
+          sets: saved.sets,
+          created_by: saved.createdBy,
+        };
+        ({ error } = await sb.from('casual_matches').upsert(fallbackPayload));
+      }
       if (error) {
         if (/casual_matches|does not exist|schema cache|42P01|PGRST205/i.test(`${error.code || ''} ${error.message || ''}`)) {
           throw new Error('De tabel casual_matches bestaat nog niet in Supabase. Voer eerst supabase/casual-matches.sql uit.');
@@ -769,6 +808,40 @@ export const store = {
     state.casualMatches.sort((a, b) => String(b.playedAt || '').localeCompare(String(a.playedAt || '')));
     if (!sb) saveLocalState(state);
     return saved;
+  },
+
+  async confirmCasualMatch(state, matchId, confirmerId) {
+    const existing = (state?.casualMatches || []).find((m) => m.id === matchId);
+    if (!existing) throw new Error('Losse enkel niet gevonden.');
+    if (!confirmerId || (existing.playerAId !== confirmerId && existing.playerBId !== confirmerId)) {
+      throw new Error('Alleen de tegenstander mag deze score bevestigen.');
+    }
+    if (existing.createdBy && existing.createdBy === confirmerId) {
+      throw new Error('Je kunt je eigen ingegeven score niet zelf bevestigen.');
+    }
+    const confirmedAt = new Date().toISOString();
+    const sb = await getSupabase();
+    if (sb) {
+      const { error } = await sb
+        .from('casual_matches')
+        .update({
+          confirmation_status: 'confirmed',
+          confirmed_by: confirmerId,
+          confirmed_at: confirmedAt,
+        })
+        .eq('id', matchId);
+      if (error) {
+        if (/confirmation_status|confirmed_by|confirmed_at/i.test(`${error.code || ''} ${error.message || ''}`)) {
+          throw new Error('Voer eerst de update van supabase/casual-matches.sql uit in Supabase om scores te bevestigen.');
+        }
+        throw error;
+      }
+    }
+    existing.confirmationStatus = 'confirmed';
+    existing.confirmedBy = confirmerId;
+    existing.confirmedAt = confirmedAt;
+    if (!sb) saveLocalState(state);
+    return existing;
   },
 
   async deleteCasualMatch(state, matchId) {
