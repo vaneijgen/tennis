@@ -563,7 +563,8 @@ test('Alle 6 modals renderen schoon en escapen vijandige payloads', () => {
     },
   });
   assert.match(freshCasualModalHtml, /<option value="" selected>Kies speler\.\.\.<\/option>/);
-  assert.match(freshCasualModalHtml, /Vul de score in met \+ \/ −/);
+  assert.equal(freshCasualModalHtml.includes('Vul de score in met + / −'), false);
+  assert.equal(freshCasualModalHtml.includes('score-summary-bar'), false);
   assert.match(freshCasualModalHtml, /stepper-val is-empty">–</);
 
   // Matchday summary helper

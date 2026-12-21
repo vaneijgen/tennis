@@ -126,12 +126,12 @@ export function renderSetEditor({
       </button>
     ` : ''}
 
-    <div class="score-summary-bar">
-      ${firstEmpty
-        ? `<div class="muted">Vul de score in met + / −</div>`
-        : `<div><strong>${escapeHtml(formatMatchScore({ sets: previewSets }, ', '))}</strong> · ${preview.gamesA}–${preview.gamesB} games · ${preview.setsWonA}–${preview.setsWonB} sets</div>
-           <div class="score-outcome">${escapeHtml(outcomeLabel)}</div>`}
-    </div>
+    ${firstEmpty ? '' : `
+      <div class="score-summary-bar">
+        <div><strong>${escapeHtml(formatMatchScore({ sets: previewSets }, ', '))}</strong> · ${preview.gamesA}–${preview.gamesB} games · ${preview.setsWonA}–${preview.setsWonB} sets</div>
+        <div class="score-outcome">${escapeHtml(outcomeLabel)}</div>
+      </div>
+    `}
   `;
 }
 
