@@ -727,12 +727,23 @@ export function renderFantasyTab(ui) {
   const pct = Math.min(100, Math.round((totalCost / CONFIG.FANTASY_BUDGET) * 100));
   const validation = validateFantasyPick(ui.draftPickedIds, ui.draftCaptainId, playersMap);
 
+  const confidenceMultLabel = `${String(FANTASY_RULES.CONFIDENCE_BOOSTER_MULTIPLIER).replace('.', ',')}x`;
   const user = getCurrentUser(ui);
   const hasDraftConfidence = Boolean(
     user && ui.draftCaptainId === user.id && ui.draftPickedIds.includes(user.id)
   );
-  const hasSavedMyPick = ui.state.fantasyPicks.some(
-    (fp) => fp.matchdayId === md.id && fp.managerId === user?.id
+  const savedMyPick =
+    ui.state.fantasyPicks.find(
+      (fp) => fp.matchdayId === md.id && fp.managerId === user?.id
+    ) || null;
+  const hasSavedMyPick = Boolean(savedMyPick);
+  const draftUniqueIds = [...new Set(ui.draftPickedIds || [])];
+  const savedUniqueIds = savedMyPick ? [...new Set(savedMyPick.pickedPlayerIds || [])] : [];
+  const hasUnsavedChanges = Boolean(
+    hasSavedMyPick &&
+      (savedMyPick.captainId !== ui.draftCaptainId ||
+        draftUniqueIds.length !== savedUniqueIds.length ||
+        draftUniqueIds.some((id) => !savedUniqueIds.includes(id)))
   );
   const dayPicks = ui.state.fantasyPicks.filter((fp) => fp.matchdayId === md.id);
   const hasSubmittedScores = ui.state.matches.some((m) => m.matchdayId === md.id && m.completed);
@@ -804,7 +815,7 @@ export function renderFantasyTab(ui) {
                           return `<div><strong>${escapeHtml(p?.shortName || d.playerId)}${d.isCaptain ? ' (2x)' : ''}:</strong> ${escapeHtml(parts || '0 pt')}</div>`;
                         }).join('')}
                         ${score.confidenceBoosterPoints > 0 ? `
-                          <div><strong>💪 Confidence Booster:</strong> +${score.confidenceBoosterPoints} pt (jezelf als kapitein)</div>
+                          <div><strong>💪 Confidence Booster:</strong> +${score.confidenceBoosterPoints} pt (${confidenceMultLabel} bij winst als kapitein)</div>
                         ` : ''}
                       </div>
                     </details>
@@ -906,7 +917,11 @@ export function renderFantasyTab(ui) {
             <div class="section-label">Tussenstop Fantasy</div>
             <h2 class="card-title">
               Jouw Fantasy Ploeg
-              ${hasSavedMyPick ? `<span class="tag tag-green tag-inline">Opgeslagen ✓</span>` : ''}
+              ${hasSavedMyPick
+                ? hasUnsavedChanges && !closed
+                  ? `<span class="tag tag-gold tag-inline">Niet opgeslagen</span>`
+                  : `<span class="tag tag-green tag-inline">Opgeslagen ✓</span>`
+                : ''}
             </h2>
           </div>
           <span class="tag ${closed ? 'tag-clay' : 'tag-green'}">
@@ -935,7 +950,7 @@ export function renderFantasyTab(ui) {
           </div>
           ${hasDraftConfidence ? `
             <div class="confidence-note">
-              💪 Confidence Booster actief: +${FANTASY_RULES.CONFIDENCE_BOOSTER_BONUS} extra ptn als je speelt!
+              💪 Confidence Booster actief: ${confidenceMultLabel} op je eigen score als je wint!
             </div>
           ` : ''}
           <details class="rules-details">
@@ -945,7 +960,7 @@ export function renderFantasyTab(ui) {
               <span>Winst / Gelijk</span><strong>+${FANTASY_RULES.WIN} / +${FANTASY_RULES.DRAW}</strong>
               <span>Per set / game</span><strong>+${FANTASY_RULES.PER_SET_WON} / +${FANTASY_RULES.PER_GAME_WON}</strong>
               <span>Bagel / Reuzendoder</span><strong>+${FANTASY_RULES.BAGEL_BONUS} / +${FANTASY_RULES.GIANT_KILLER_BONUS}</strong>
-              <span>Kapitein / Zelf C</span><strong>2x / +${FANTASY_RULES.CONFIDENCE_BOOSTER_BONUS}</strong>
+              <span>Kapitein / Zelf C (winst)</span><strong>2x / ${confidenceMultLabel}</strong>
               <span>Grappige awards</span><strong>-2 tot +3</strong>
             </div>
           </details>
@@ -1000,9 +1015,11 @@ export function renderFantasyTab(ui) {
           <div class="fantasy-sticky-hint">
             ${!validation.valid
               ? escapeHtml(validation.error)
-              : hasDraftConfidence
-                ? `💪 +${FANTASY_RULES.CONFIDENCE_BOOSTER_BONUS} Confidence actief`
-                : 'Klaar om op te slaan'}
+              : hasUnsavedChanges
+                ? 'Wijzigingen nog niet opgeslagen'
+                : hasDraftConfidence
+                  ? `💪 ${confidenceMultLabel} Confidence actief (bij winst)`
+                  : 'Klaar om op te slaan'}
           </div>
         </div>
         <button type="button" class="btn btn-clay btn-sm fantasy-sticky-save" id="btn-save-fantasy" ${!validation.valid ? 'disabled' : ''}>
@@ -1126,6 +1143,7 @@ function renderFantasyStandCard(ui) {
             <tr>
               <th>#</th>
               <th>Manager</th>
+              <th class="text-center">Wk</th>
               <th class="text-right">Laatste</th>
               <th class="text-right">Best</th>
               <th class="text-right">Totaal</th>
@@ -1142,6 +1160,7 @@ function renderFantasyStandCard(ui) {
                     <span class="profile-chevron" aria-hidden="true">›</span>
                   </button>
                 </td>
+                <td class="text-center muted">${row.weeksPlayed}</td>
                 <td class="text-right muted">${row.lastWeekPoints}</td>
                 <td class="text-right muted">${row.bestWeek}</td>
                 <td class="text-right cell-total">${row.totalPoints}</td>

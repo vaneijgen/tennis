@@ -195,8 +195,10 @@ export function computePlayerStats(players, matches, fantasyPicks, awards, match
     st.awardCounts[aw.awardKey] = (st.awardCounts[aw.awardKey] || 0) + 1;
   }
 
-  // Kapiteinsvloek tellen: enkel als kapitein op die speeldag meer verloor dan won
+  // Kapiteinsvloek & aantal keer gekozen tellen (enkel voor gespeelde speeldagen)
+  const playedMatchdayIds = new Set(completedMatches.map((m) => m.matchdayId).filter(Boolean));
   for (const pick of fantasyPicks || []) {
+    if (!playedMatchdayIds.has(pick.matchdayId)) continue;
     const st = byId.get(pick.captainId);
     if (!st) continue;
     st.captainPickedCount += 1;

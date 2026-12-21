@@ -430,7 +430,7 @@ test('Shuffler ondersteunt 4 spelers (1 dubbel) en 6 spelers (1 dubbel + 1 enkel
   assert.throws(() => shuffleBalancedMatches(CORE_8.slice(0, 7), []));
 });
 
-test('Fantasy Confidence Booster geeft extra punten als je op jezelf stemt incl. kapitein', () => {
+test('Fantasy Confidence Booster geeft 2,5x op eigen score enkel als je wint als kapitein', () => {
   const matches = [
     {
       id: 'm-cb',
@@ -447,15 +447,31 @@ test('Fantasy Confidence Booster geeft extra punten als je op jezelf stemt incl.
     },
   ];
   const scores = calculateMatchdayPlayerScores('md-cb', matches, []);
-  // Maarten: 21, Joris: 21, Bert: 6, Dirk: 6
+  // Maarten: 21, Joris: 21 (gewonnen), Bert: 6 (verloren), Dirk: 6 (verloren)
 
-  // Zelf gekozen als kapitein + gespeeld -> Confidence Booster (+5)
-  const selfCap = calculateManagerMatchdayScore(
+  // Zelf gekozen als kapitein + gewonnen -> 2,5x afgerond (21*2 + round(21*0.5) = 42 + 11 = 53)
+  const selfCapWin = calculateManagerMatchdayScore(
     { managerId: 'joris', pickedPlayerIds: ['maarten', 'joris'], captainId: 'joris' },
     scores
   );
-  assert.equal(selfCap.confidenceBoosterPoints, FANTASY_RULES.CONFIDENCE_BOOSTER_BONUS);
-  assert.equal(selfCap.total, 21 + 21 * 2 + FANTASY_RULES.CONFIDENCE_BOOSTER_BONUS);
+  const expectedBonus = Math.round(21 * (FANTASY_RULES.CONFIDENCE_BOOSTER_MULTIPLIER - 2));
+  assert.equal(selfCapWin.confidenceBoosterPoints, expectedBonus);
+  assert.equal(selfCapWin.total, 21 + 21 * 2 + expectedBonus);
+
+  // Zelf gekozen als kapitein + gewonnen, maar dubbele ID in array -> wordt ontdubbeld
+  const deduped = calculateManagerMatchdayScore(
+    { managerId: 'joris', pickedPlayerIds: ['maarten', 'joris', 'joris'], captainId: 'joris' },
+    scores
+  );
+  assert.equal(deduped.total, selfCapWin.total);
+
+  // Zelf gekozen als kapitein + VERLOREN -> geen booster (enkel 2x)
+  const selfCapLoss = calculateManagerMatchdayScore(
+    { managerId: 'bert', pickedPlayerIds: ['bert', 'maarten'], captainId: 'bert' },
+    scores
+  );
+  assert.equal(selfCapLoss.confidenceBoosterPoints, 0);
+  assert.equal(selfCapLoss.total, 6 * 2 + 21);
 
   // Zelf gekozen maar GEEN kapitein -> geen booster
   const selfNoCap = calculateManagerMatchdayScore(
@@ -472,6 +488,120 @@ test('Fantasy Confidence Booster geeft extra punten als je op jezelf stemt incl.
   );
   assert.equal(notPlayed.confidenceBoosterPoints, 0);
   assert.equal(notPlayed.total, 21);
+
+  // 2 rondes: 1W 1V (gelijk) -> geen booster; 5-5 gelijkspel -> geen booster
+  const drawScores = calculateMatchdayPlayerScores(
+    'md-draw',
+    [
+      {
+        id: 'm-draw',
+        matchdayId: 'md-draw',
+        roundNumber: 1,
+        courtNumber: 1,
+        teamAIds: ['maarten', 'joris'],
+        teamBIds: ['bert', 'dirk'],
+        teamARating: 43,
+        teamBRating: 40,
+        scoreA: 5,
+        scoreB: 5,
+        completed: true,
+      },
+    ],
+    []
+  );
+  const selfCapDraw = calculateManagerMatchdayScore(
+    { managerId: 'joris', pickedPlayerIds: ['maarten', 'joris'], captainId: 'joris' },
+    drawScores
+  );
+  assert.equal(selfCapDraw.confidenceBoosterPoints, 0);
+  assert.equal(selfCapDraw.total, 12 * 2 + 12);
+
+  const evenRoundScores = calculateMatchdayPlayerScores(
+    'md-even',
+    [
+      {
+        id: 'm-e1',
+        matchdayId: 'md-even',
+        roundNumber: 1,
+        courtNumber: 1,
+        teamAIds: ['maarten', 'joris'],
+        teamBIds: ['bert', 'dirk'],
+        teamARating: 43,
+        teamBRating: 40,
+        scoreA: 6,
+        scoreB: 4,
+        completed: true,
+      },
+      {
+        id: 'm-e2',
+        matchdayId: 'md-even',
+        roundNumber: 2,
+        courtNumber: 1,
+        teamAIds: ['maarten', 'joris'],
+        teamBIds: ['bert', 'dirk'],
+        teamARating: 43,
+        teamBRating: 40,
+        scoreA: 4,
+        scoreB: 6,
+        completed: true,
+      },
+    ],
+    []
+  );
+  const selfCapEven = calculateManagerMatchdayScore(
+    { managerId: 'joris', pickedPlayerIds: ['maarten', 'joris'], captainId: 'joris' },
+    evenRoundScores
+  );
+  assert.equal(selfCapEven.confidenceBoosterPoints, 0);
+
+  // Negatieve week mag bestWeek niet op 0 afkappen
+  const negBoard = buildFantasyLeaderboard(
+    [CORE_8[0], CORE_8[1], CORE_8[2]],
+    [{ id: 'md-neg', date: '2026-12-16', label: 'Wo 16 dec', status: 'completed' }],
+    [
+      {
+        id: 'm-neg',
+        matchdayId: 'md-neg',
+        roundNumber: 1,
+        courtNumber: 1,
+        teamAIds: ['maarten'],
+        teamBIds: ['bert'],
+        teamARating: 40,
+        teamBRating: 30,
+        scoreA: 0,
+        scoreB: 6,
+        completed: true,
+      },
+    ],
+    [{ id: 'fp-neg', matchdayId: 'md-neg', managerId: 'maarten', pickedPlayerIds: ['maarten', 'tim'], captainId: 'maarten' }],
+    [
+      { id: 'aw-n1', matchdayId: 'md-neg', awardKey: 'netband', playerId: 'maarten' },
+      { id: 'aw-n2', matchdayId: 'md-neg', awardKey: 'netband', playerId: 'maarten' },
+    ]
+  );
+  const negRow = negBoard.find((r) => r.player.id === 'maarten');
+  assert.ok(negRow && negRow.weeksPlayed === 1);
+  assert.equal(negRow.totalPoints, -4);
+  assert.equal(negRow.bestWeek, -4);
+  assert.equal(negBoard.find((r) => r.player.id === 'bert').bestWeek, 0);
+
+  // captainPickedCount negeert ongespeelde speeldagen
+  const statsWithFuture = computePlayerStats(
+    [CORE_8[0], CORE_8[1]],
+    [],
+    [{ id: 'fp-fut', matchdayId: 'md-fut', managerId: 'maarten', pickedPlayerIds: ['maarten', 'bert'], captainId: 'maarten' }],
+    [],
+    [{ id: 'md-fut', date: '2099-12-23', label: 'Wo 23 dec', status: 'open' }]
+  );
+  assert.equal(statsWithFuture.find((s) => s.player.id === 'maarten').captainPickedCount, 0);
+
+  // Vroeg gesloten speeldag label
+  const earlyLabel = getFantasyDeadlineLabel(
+    { id: 'md-early', date: '2099-12-23', status: 'open' },
+    new Date(2099, 11, 23, 19, 30, 0),
+    [{ id: 'm-early', matchdayId: 'md-early', completed: true }]
+  );
+  assert.equal(earlyLabel, 'Gesloten (uitslagen ingevuld)');
 });
 
 test('Multi-set scores: onafgewerkte 2e set (6-4, 2-4 = gelijkspel), 3-setter & +3 ptn per gewonnen set', () => {

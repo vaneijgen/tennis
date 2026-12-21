@@ -33,6 +33,15 @@ export function getFantasyDeadlineLabel(matchday, now = new Date(), matches = []
     .toLocaleDateString('nl-BE', { weekday: 'short' })
     .replace(/\.$/, '');
   if (closed) {
+    const hasCompletedMatch = (matches || []).some(
+      (mt) => mt.matchdayId === matchday.id && mt.completed
+    );
+    if (hasCompletedMatch && now.getTime() < deadline.getTime()) {
+      return 'Gesloten (uitslagen ingevuld)';
+    }
+    if (matchday.status === 'locked' && now.getTime() < deadline.getTime()) {
+      return 'Gesloten (vergrendeld)';
+    }
     return `Gesloten (${weekdayShort} ${dateStr} om 20:00)`;
   }
 
@@ -103,11 +112,15 @@ export function validateFantasyPick(pickedPlayerIds, captainId, playersById) {
 export function calculateMatchdayPlayerScores(matchdayId, matches, awards) {
   const scores = new Map();
 
-  function addEntry(playerId, label, points) {
+  function ensureEntry(playerId) {
     if (!scores.has(playerId)) {
-      scores.set(playerId, { total: 0, breakdown: [] });
+      scores.set(playerId, { total: 0, wins: 0, losses: 0, breakdown: [] });
     }
-    const entry = scores.get(playerId);
+    return scores.get(playerId);
+  }
+
+  function addEntry(playerId, label, points) {
+    const entry = ensureEntry(playerId);
     entry.total += points;
     entry.breakdown.push({ label, points });
   }
@@ -131,10 +144,13 @@ export function calculateMatchdayPlayerScores(matchdayId, matches, awards) {
 
     for (const pid of teamA) {
       if (res.aWon) {
+        ensureEntry(pid).wins += 1;
         addEntry(pid, `Winst (Court ${m.courtNumber})`, FANTASY_RULES.WIN);
         if (ratingB - ratingA >= FANTASY_RULES.GIANT_KILLER_THRESHOLD) {
           addEntry(pid, 'Reuzendoder ⚔️', FANTASY_RULES.GIANT_KILLER_BONUS);
         }
+      } else if (res.bWon) {
+        ensureEntry(pid).losses += 1;
       } else if (res.isDraw) {
         addEntry(pid, `Gelijkspel (Court ${m.courtNumber})`, FANTASY_RULES.DRAW);
       }
@@ -159,10 +175,13 @@ export function calculateMatchdayPlayerScores(matchdayId, matches, awards) {
 
     for (const pid of teamB) {
       if (res.bWon) {
+        ensureEntry(pid).wins += 1;
         addEntry(pid, `Winst (Court ${m.courtNumber})`, FANTASY_RULES.WIN);
         if (ratingA - ratingB >= FANTASY_RULES.GIANT_KILLER_THRESHOLD) {
           addEntry(pid, 'Reuzendoder ⚔️', FANTASY_RULES.GIANT_KILLER_BONUS);
         }
+      } else if (res.aWon) {
+        ensureEntry(pid).losses += 1;
       } else if (res.isDraw) {
         addEntry(pid, `Gelijkspel (Court ${m.courtNumber})`, FANTASY_RULES.DRAW);
       }
@@ -200,8 +219,9 @@ export function calculateMatchdayPlayerScores(matchdayId, matches, awards) {
 export function calculateManagerMatchdayScore(pick, playerScoresMap) {
   if (!pick) return { total: 0, playerDetails: [], confidenceBoosterPoints: 0 };
 
+  const uniquePickedIds = [...new Set(pick.pickedPlayerIds || [])];
   let total = 0;
-  const playerDetails = (pick.pickedPlayerIds || []).map((pid) => {
+  const playerDetails = uniquePickedIds.map((pid) => {
     const base = playerScoresMap.get(pid)?.total || 0;
     const isCaptain = pid === pick.captainId;
     const finalPoints = isCaptain ? base * CONFIG.CAPTAIN_MULTIPLIER : base;
@@ -214,15 +234,23 @@ export function calculateManagerMatchdayScore(pick, playerScoresMap) {
     };
   });
 
-  // Confidence Booster: extra punten als je op jezelf stemt incl. kapitein (en meespeelt)
+  // Confidence Booster: 2,5x (+50% afgerond) i.p.v. 2x als je jezelf als kapitein kiest én wint (wins > losses)
+  const selfScore = pick.managerId ? playerScoresMap.get(pick.managerId) : null;
+  const selfWon = Boolean(selfScore && (selfScore.wins || 0) > (selfScore.losses || 0));
   const hasConfidenceBooster = Boolean(
     pick.managerId &&
       pick.captainId === pick.managerId &&
-      (pick.pickedPlayerIds || []).includes(pick.managerId) &&
-      playerScoresMap.has(pick.managerId)
+      uniquePickedIds.includes(pick.managerId) &&
+      selfWon &&
+      (selfScore?.total || 0) > 0
+  );
+  const extraMultiplier = Math.max(
+    0,
+    (FANTASY_RULES.CONFIDENCE_BOOSTER_MULTIPLIER ?? CONFIG.CAPTAIN_MULTIPLIER) -
+      CONFIG.CAPTAIN_MULTIPLIER
   );
   const confidenceBoosterPoints = hasConfidenceBooster
-    ? FANTASY_RULES.CONFIDENCE_BOOSTER_BONUS
+    ? Math.round(selfScore.total * extraMultiplier)
     : 0;
   total += confidenceBoosterPoints;
 
@@ -259,8 +287,8 @@ export function buildFantasyLeaderboard(players, matchdays, matches, fantasyPick
       if (!row) continue;
       const res = calculateManagerMatchdayScore(pick, playerScores);
       row.totalPoints += res.total;
+      row.bestWeek = row.weeksPlayed === 0 ? res.total : Math.max(row.bestWeek, res.total);
       row.weeksPlayed += 1;
-      row.bestWeek = Math.max(row.bestWeek, res.total);
       row.history.push({ matchdayId: md.id, label: md.label, points: res.total });
     }
   }

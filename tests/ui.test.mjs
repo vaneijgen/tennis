@@ -226,6 +226,7 @@ test('Alle views escapen vijandige speler-/datum-/award-invoer (XSS & attribute 
   assertNoUnescapedInjection(fantasyKlassementHtml, 'Fantasy klassement');
   assert.match(fantasyKlassementHtml, /id="subtab-fantasy-klassement"[^>]*aria-selected="true"/);
   assert.match(fantasyKlassementHtml, /Fantasy Klassement/);
+  assert.match(fantasyKlassementHtml, />Wk</);
   assert.equal(fantasyKlassementHtml.includes('Jouw Fantasy Ploeg'), false);
   assert.equal(fantasyKlassementHtml.includes('btn-open-matchday-picker'), false);
   assert.equal(fantasyKlassementHtml.includes('fantasy-sticky-bar'), false);
@@ -248,6 +249,31 @@ test('Alle views escapen vijandige speler-/datum-/award-invoer (XSS & attribute 
   });
   assert.match(fantasyOpenHtml, /class="matchday-trigger-icon is-open"/);
   assert.match(fantasyOpenHtml, /class="matchday-trigger-title is-open"/);
+
+  // Niet-opgeslagen wijziging indicator wanneer draft afwijkt van opgeslagen ploeg
+  const fantasyDirtyHtml = renderFantasyTab({
+    ...ui,
+    fantasySubTab: 'ploeg',
+    state: {
+      ...ui.state,
+      matchdays: [{ ...ui.state.matchdays[0], date: '2099-12-23', status: 'open' }],
+      matches: [],
+      fantasyPicks: [
+        {
+          id: 'fp-saved',
+          matchdayId: ui.state.matchdays[0].id,
+          managerId: ui.currentUserId,
+          pickedPlayerIds: ['safe-1', ui.currentUserId],
+          captainId: 'safe-1',
+          totalCost: 20,
+        },
+      ],
+    },
+    draftPickedIds: ['safe-1', ui.currentUserId],
+    draftCaptainId: ui.currentUserId,
+  });
+  assert.match(fantasyDirtyHtml, /Niet opgeslagen/);
+  assert.match(fantasyDirtyHtml, /Wijzigingen nog niet opgeslagen/);
   assert.equal(fantasyOpenHtml.includes('matchday-trigger-meta'), false);
   assert.match(fantasyOpenHtml, /class="fantasy-sticky-bar"/);
   assert.match(fantasyOpenHtml, /id="btn-save-fantasy"/);

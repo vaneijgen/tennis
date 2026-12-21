@@ -185,7 +185,7 @@ export const FANTASY_RULES = {
   BAGEL_BONUS: 6, // 6-0 of hoger met 0 tegen
   GIANT_KILLER_BONUS: 8, // winnen tegen duo met >= 10 ptn hogere rating
   GIANT_KILLER_THRESHOLD: 10,
-  CONFIDENCE_BOOSTER_BONUS: 5, // extra punten als je jezelf kiest incl. kapitein
+  CONFIDENCE_BOOSTER_MULTIPLIER: 2.5, // kapitein-multiplier als je jezelf kiest én wint (i.p.v. 2x)
 };
 
 export function formatLocalISO(date = new Date()) {

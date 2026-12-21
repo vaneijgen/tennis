@@ -1395,19 +1395,50 @@ function bindAppEvents({ bindMain = true, bindModal = true } = {}) {
 
   // Toggle speler in de lijst
   document.querySelectorAll('[data-toggle-attend]').forEach((btn) => {
-    bindOnce(btn, 'click', () =>
-      withAction(async () => {
-        const md = getSelectedMatchday(ui);
-        if (!md) return;
-        const pid = btn.dataset.toggleAttend;
-        const isYes = md.attendingPlayerIds.includes(pid);
-        const result = await setPlayerRsvp(md, pid, isYes ? 'no' : 'yes');
-        if (result.autoShuffled && ui.modal?.type === 'addGuest') {
-          ui.modal = null;
-        }
-        render();
-      })
-    );
+    bindOnce(btn, 'click', () => {
+      const md = getSelectedMatchday(ui);
+      if (!md) return;
+      const pid = btn.dataset.toggleAttend;
+      const user = getCurrentUser(ui);
+      const isYes = md.attendingPlayerIds.includes(pid);
+      const nextStatus = isYes ? 'no' : 'yes';
+      const targetPlayer = getPlayersMap(ui.state).get(pid);
+      const targetShort = targetPlayer?.shortName || targetPlayer?.name || 'deze speler';
+      const targetFull = targetPlayer?.name || targetShort;
+      const isOtherPlayer = Boolean(pid && pid !== user?.id);
+      const inGuestModal = ui.modal?.type === 'addGuest' && Boolean(btn.closest('.modal-backdrop'));
+
+      const applyToggle = () =>
+        withAction(async () => {
+          const result = await setPlayerRsvp(md, pid, nextStatus);
+          if (result.autoShuffled && ui.modal?.type === 'addGuest') {
+            ui.modal = null;
+          } else if (!result.autoShuffled && !result.full && isOtherPlayer && !inGuestModal) {
+            showToast(
+              nextStatus === 'yes'
+                ? `${targetShort} staat op Aanwezig.`
+                : `${targetShort} staat op Afwezig.`
+            );
+          }
+          render();
+        });
+
+      if (isOtherPlayer && !inGuestModal) {
+        openConfirmModal({
+          title: nextStatus === 'yes' ? `${targetShort} aanwezig zetten?` : `${targetShort} afwezig zetten?`,
+          message:
+            nextStatus === 'yes'
+              ? `Wil je ${targetFull} op aanwezig zetten voor deze speeldag?`
+              : `Wil je ${targetFull} op afwezig zetten voor deze speeldag?`,
+          confirmLabel: nextStatus === 'yes' ? 'Zet aanwezig' : 'Zet afwezig',
+          confirmTone: nextStatus === 'yes' ? 'btn-green' : 'btn-clay',
+          onConfirm: applyToggle,
+        });
+        return;
+      }
+
+      applyToggle();
+    });
   });
 
   // Gast toevoegen / kiezen modal
@@ -1796,7 +1827,7 @@ function bindAppEvents({ bindMain = true, bindModal = true } = {}) {
         id: existing ? existing.id : uid('fp'),
         matchdayId: md.id,
         managerId: user.id,
-        pickedPlayerIds: [...ui.draftPickedIds],
+        pickedPlayerIds: [...new Set(ui.draftPickedIds)],
         captainId: ui.draftCaptainId,
         totalCost: check.totalCost,
       });
