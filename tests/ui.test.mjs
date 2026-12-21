@@ -4,8 +4,10 @@ import assert from 'node:assert/strict';
 import {
   cssAttrEscape,
   escapeHtml,
+  getCurrentMatchdayId,
   getMatchdaySummary,
   initials,
+  isHomeFabVisible,
   safeHexColor,
   safeTennisStatsId,
 } from '../js/ui/utils.js';
@@ -584,6 +586,23 @@ test('Alle 6 modals renderen schoon en escapen vijandige payloads', () => {
   assert.match(rsvpHtml, /Wachten[\s\S]*Bart/);
   assert.match(rsvpHtml, /id="btn-open-guest-modal"/);
   assert.match(rsvpHtml, /data-toggle-attend="g-yes"/);
+  // Wanneer je jezelf op aanwezig hebt gezet: compacte bevestigingsbalk + 1-tik "Toch niet" + geen "Nog X nodig" pil
+  assert.match(rsvpHtml, /class="rsvp-card is-confirmed-yes"/);
+  assert.match(rsvpHtml, /Aanwezig doorgegeven/);
+  assert.match(rsvpHtml, /data-my-rsvp="no"[^>]*>\s*Toch niet\s*</);
+  assert.equal(/Nog \d+ nodig/.test(rsvpHtml), false);
+
+  // Nog niet bevestigd -> volledige vraag + Aanwezig / Afwezig knoppen
+  const unconfirmedHtml = renderWoensdagTab({ ...rsvpUi, currentUserId: 'p-wait' });
+  assert.match(unconfirmedHtml, /Speel je mee op/);
+  assert.match(unconfirmedHtml, /data-my-rsvp="yes"/);
+  assert.match(unconfirmedHtml, /data-my-rsvp="no"/);
+  assert.equal(unconfirmedHtml.includes('Aanwezig doorgegeven'), false);
+
+  // Ook als de loting al gedaan is en het blok ingeklapt staat, is "Toch niet" met 1 tik bereikbaar
+  const draftedConfirmedHtml = renderWoensdagTab(ui);
+  assert.match(draftedConfirmedHtml, /Aanwezig doorgegeven/);
+  assert.match(draftedConfirmedHtml, /data-my-rsvp="no"[^>]*>\s*Toch niet\s*</);
 });
 
 test('Hash router (parseRouteHash, formatRouteHash, applyRouteToUi) & gedeelde renderSetEditor', () => {
@@ -617,4 +636,43 @@ test('Hash router (parseRouteHash, formatRouteHash, applyRouteToUi) & gedeelde r
   assert.equal(shouldDismissOnSwipe({ dy: 110, velocity: 0.1 }), true);
   assert.equal(shouldDismissOnSwipe({ dy: 55, velocity: 0.7 }), true);
   assert.equal(shouldDismissOnSwipe({ dy: 20, velocity: 1.5 }), false);
+});
+
+test('Tennisbal FAB enkel zichtbaar op huidige actieve speeldag van de homepagina', () => {
+  const state = {
+    matchdays: [
+      { id: 'md-past', date: '2026-12-16', status: 'completed' },
+      { id: 'md-current', date: '2026-12-23', status: 'open' },
+      { id: 'md-future', date: '2026-12-30', status: 'open' },
+    ],
+  };
+
+  assert.equal(getCurrentMatchdayId(state, '2026-12-21'), 'md-current');
+  assert.equal(
+    isHomeFabVisible({ activeTab: 'woensdag', selectedMatchdayId: 'md-current', state }, '2026-12-21'),
+    true
+  );
+  // Vorige (gespeelde) ontmoeting -> bal verdwijnt
+  assert.equal(
+    isHomeFabVisible({ activeTab: 'woensdag', selectedMatchdayId: 'md-past', state }, '2026-12-21'),
+    false
+  );
+  // Andere (toekomstige) ontmoeting -> bal verdwijnt
+  assert.equal(
+    isHomeFabVisible({ activeTab: 'woensdag', selectedMatchdayId: 'md-future', state }, '2026-12-21'),
+    false
+  );
+  // Andere tabbladen -> bal blijft verborgen
+  assert.equal(
+    isHomeFabVisible({ activeTab: 'competitie', selectedMatchdayId: 'md-current', state }, '2026-12-21'),
+    false
+  );
+  // Fallback als alle speeldagen open zijn in het verleden -> kiest oudste open
+  const fallbackState = {
+    matchdays: [
+      { id: 'md-old-open', date: '2026-12-09', status: 'open' },
+      { id: 'md-older-done', date: '2026-12-02', status: 'completed' },
+    ],
+  };
+  assert.equal(getCurrentMatchdayId(fallbackState, '2026-12-21'), 'md-old-open');
 });

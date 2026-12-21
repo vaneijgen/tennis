@@ -49,9 +49,11 @@ import { attachModalSwipeClose } from './ui/swipeClose.js';
 import {
   cssAttrEscape,
   escapeHtml,
+  getCurrentMatchdayId,
   getCurrentUser,
   getPlayersMap,
   getSelectedMatchday,
+  isHomeFabVisible,
   toFriendlyError,
   urlBase64ToUint8Array,
 } from './ui/utils.js';
@@ -625,12 +627,7 @@ async function reloadData(initial = false, silent = false) {
     }
 
     if (initial || !ui.selectedMatchdayId) {
-      const todayISO = formatLocalISO(new Date());
-      const openMds = ui.state.matchdays
-        .filter((m) => m.status === 'open')
-        .sort((a, b) => a.date.localeCompare(b.date));
-      const upcomingOpen = openMds.filter((m) => m.date >= todayISO);
-      ui.selectedMatchdayId = upcomingOpen[0]?.id || openMds[0]?.id || ui.state.matchdays[0]?.id || null;
+      ui.selectedMatchdayId = getCurrentMatchdayId(ui.state);
     }
 
     syncFantasyDraft();
@@ -705,13 +702,222 @@ function bindShellEvents() {
   document.getElementById('btn-sync')?.addEventListener('click', () => reloadData(false));
 
   document.getElementById('btn-quick-casual-match')?.addEventListener('click', () => {
-    openNewCasualMatchModal({ ui, render, captureFocusDescriptor });
+    launchCasualModalFromBall();
   });
 
   document.getElementById('btn-open-settings')?.addEventListener('click', () => {
     ui.modal = { type: 'settings', payload: {} };
     render();
   });
+}
+
+// ============================================================
+// Tennisbal -> Mac "Genie in a bottle" animatie voor Losse Enkel
+// ============================================================
+let fabLaunchInProgress = false;
+let genieModalClosing = false;
+let pendingGenieOpen = false;
+let lastFabRect = null;
+let casualOpenedFromBall = false;
+
+function prefersReducedMotion() {
+  return Boolean(
+    typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  );
+}
+
+function getFallbackFabRect() {
+  if (typeof window === 'undefined') return null;
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const size = 60;
+  const rightOffset = Math.max(16, (vw - 660) / 2 + 16);
+  const left = vw - rightOffset - size;
+  const top = vh - 76 - size;
+  return { left, top, width: size, height: size, right: left + size, bottom: top + size };
+}
+
+function computeGenieOffsets(modalEl, originRect) {
+  const modalRect = modalEl.getBoundingClientRect();
+  const src = originRect || getFallbackFabRect();
+  if (!src || !modalRect.width || !modalRect.height) {
+    return { dx: 120, dy: 240 };
+  }
+  const srcCx = src.left + src.width / 2;
+  const srcCy = src.top + src.height / 2;
+  const modalCx = modalRect.left + modalRect.width / 2;
+  const modalCy = modalRect.top + modalRect.height / 2;
+  return {
+    dx: Math.round(srcCx - modalCx),
+    dy: Math.round(srcCy - modalCy),
+  };
+}
+
+function spawnGenieBallOrb(srcRect) {
+  if (typeof document === 'undefined' || !srcRect) return;
+  document.querySelectorAll('.genie-ball-orb').forEach((el) => el.remove());
+
+  const orb = document.createElement('div');
+  orb.className = 'genie-ball-orb';
+  orb.setAttribute('aria-hidden', 'true');
+  orb.style.left = `${srcRect.left}px`;
+  orb.style.top = `${srcRect.top}px`;
+  orb.style.width = `${srcRect.width}px`;
+  orb.style.height = `${srcRect.height}px`;
+  orb.innerHTML = `
+    <svg class="fab-ball-art" viewBox="0 0 60 60" aria-hidden="true">
+      <path class="seam-outline" d="M2 16 C17 21, 17 39, 2 44" />
+      <path class="seam-outline" d="M58 16 C43 21, 43 39, 58 44" />
+      <path class="seam-fill" d="M2 16 C17 21, 17 39, 2 44" />
+      <path class="seam-fill" d="M58 16 C43 21, 43 39, 58 44" />
+      <path class="ball-shine" d="M18 11 A18 18 0 0 1 28 7" />
+    </svg>
+  `;
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const targetX = vw / 2 - (srcRect.left + srcRect.width / 2);
+  const targetY = Math.min(vh * 0.42, vh / 2) - (srcRect.top + srcRect.height / 2);
+  orb.style.setProperty('--orb-tx', `${Math.round(targetX)}px`);
+  orb.style.setProperty('--orb-ty', `${Math.round(targetY)}px`);
+  document.body.appendChild(orb);
+
+  const cleanup = () => orb.remove();
+  orb.addEventListener('animationend', cleanup, { once: true });
+  setTimeout(cleanup, 650);
+}
+
+function playGenieModalOpenAnimation() {
+  const modalEl = document.querySelector('.modal-casual');
+  const backdropEl = document.getElementById('modal-backdrop');
+  if (!modalEl || !backdropEl) return;
+
+  const { dx, dy } = computeGenieOffsets(modalEl, lastFabRect);
+  modalEl.style.setProperty('--genie-dx', `${dx}px`);
+  modalEl.style.setProperty('--genie-dy', `${dy}px`);
+
+  modalEl.classList.remove('is-entering', 'is-genie-closing');
+  backdropEl.classList.remove('is-entering', 'is-genie-backdrop-out');
+  void modalEl.offsetWidth;
+  backdropEl.classList.add('is-genie-backdrop-in');
+  modalEl.classList.add('is-genie-opening');
+
+  const finishOpen = () => {
+    modalEl.classList.remove('is-genie-opening');
+    backdropEl.classList.remove('is-genie-backdrop-in');
+  };
+  modalEl.addEventListener('animationend', finishOpen, { once: true });
+  setTimeout(finishOpen, 620);
+}
+
+function triggerFabCatchBounce() {
+  const fabEl = document.getElementById('btn-quick-casual-match');
+  if (!fabEl || fabEl.hidden || fabEl.classList.contains('is-away') || prefersReducedMotion()) return;
+  fabEl.classList.remove('is-launching', 'is-catching');
+  void fabEl.offsetWidth;
+  fabEl.classList.add('is-catching');
+  const cleanup = () => fabEl.classList.remove('is-catching');
+  fabEl.addEventListener('animationend', cleanup, { once: true });
+  setTimeout(cleanup, 480);
+}
+
+function launchCasualModalFromBall() {
+  if (fabLaunchInProgress || genieModalClosing || ui.modal) return;
+  if (!isHomeFabVisible(ui)) return;
+
+  const fabEl = document.getElementById('btn-quick-casual-match');
+  if (!fabEl || prefersReducedMotion()) {
+    casualOpenedFromBall = false;
+    openNewCasualMatchModal({ ui, render, captureFocusDescriptor });
+    return;
+  }
+
+  const rect = fabEl.getBoundingClientRect();
+  if (rect.width > 0 && rect.height > 0) {
+    lastFabRect = {
+      left: rect.left,
+      top: rect.top,
+      width: rect.width,
+      height: rect.height,
+      right: rect.right,
+      bottom: rect.bottom,
+    };
+  } else {
+    lastFabRect = getFallbackFabRect();
+  }
+
+  fabLaunchInProgress = true;
+  casualOpenedFromBall = true;
+  fabEl.classList.remove('is-catching');
+  fabEl.classList.add('is-launching');
+  spawnGenieBallOrb(lastFabRect);
+
+  setTimeout(() => {
+    fabEl.classList.remove('is-launching');
+    fabLaunchInProgress = false;
+    pendingGenieOpen = true;
+    openNewCasualMatchModal({ ui, render, captureFocusDescriptor });
+  }, 190);
+}
+
+function closeModalWithOptionalGenie({ fromSwipe = false } = {}) {
+  const shouldGenieClose =
+    !fromSwipe &&
+    ui.modal?.type === 'casualMatch' &&
+    casualOpenedFromBall &&
+    isHomeFabVisible(ui) &&
+    !prefersReducedMotion();
+
+  if (!shouldGenieClose) {
+    if (ui.modal?.type === 'casualMatch') casualOpenedFromBall = false;
+    ui.modal = null;
+    if (fromSwipe) {
+      ui.lastModalTriggerSelector = null;
+      render();
+      if (document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur();
+      }
+      return;
+    }
+    render();
+    restoreFocusAfterModal();
+    return;
+  }
+
+  if (genieModalClosing) return;
+  const modalEl = document.querySelector('.modal-casual');
+  const backdropEl = document.getElementById('modal-backdrop');
+  if (!modalEl || !backdropEl) {
+    casualOpenedFromBall = false;
+    ui.modal = null;
+    render();
+    restoreFocusAfterModal();
+    return;
+  }
+
+  genieModalClosing = true;
+  const { dx, dy } = computeGenieOffsets(modalEl, lastFabRect);
+  modalEl.style.setProperty('--genie-dx', `${dx}px`);
+  modalEl.style.setProperty('--genie-dy', `${dy}px`);
+  modalEl.classList.remove('is-entering', 'is-genie-opening');
+  backdropEl.classList.remove('is-entering', 'is-genie-backdrop-in');
+  void modalEl.offsetWidth;
+  modalEl.classList.add('is-genie-closing');
+  backdropEl.classList.add('is-genie-backdrop-out');
+
+  let finalized = false;
+  const finalizeClose = () => {
+    if (finalized) return;
+    finalized = true;
+    genieModalClosing = false;
+    casualOpenedFromBall = false;
+    ui.modal = null;
+    render();
+    restoreFocusAfterModal();
+    triggerFabCatchBounce();
+  };
+  modalEl.addEventListener('animationend', finalizeClose, { once: true });
+  setTimeout(finalizeClose, 380);
 }
 
 function updateShellChrome(user) {
@@ -753,6 +959,9 @@ function render({ scrollTop = false, scrollBehavior = 'smooth' } = {}) {
     pushModalHistory();
   } else if (!hasModal && lastRenderedModalType) {
     clearModalHistoryFlag();
+  }
+  if (!hasModal && !genieModalClosing) {
+    casualOpenedFromBall = false;
   }
   lastRenderedModalType = currentModalType;
 
@@ -893,12 +1102,16 @@ function render({ scrollTop = false, scrollBehavior = 'smooth' } = {}) {
     lastMainHtml = nextMainHtml;
   }
   const isHomeTab = ui.activeTab === 'woensdag';
+  const showFab = isHomeFabVisible(ui);
   const shellEl = root.querySelector('.app-shell');
   shellEl?.classList.toggle('is-home-tab', isHomeTab);
   const fabEl = document.getElementById('btn-quick-casual-match');
   if (fabEl) {
     fabEl.hidden = !isHomeTab;
-    fabEl.setAttribute('aria-hidden', isHomeTab ? 'false' : 'true');
+    fabEl.classList.toggle('is-away', isHomeTab && !showFab);
+    fabEl.disabled = !showFab;
+    fabEl.tabIndex = showFab ? 0 : -1;
+    fabEl.setAttribute('aria-hidden', showFab ? 'false' : 'true');
   }
   if (modalChanged && modalRoot) {
     modalRoot.innerHTML = nextModalHtml;
@@ -926,8 +1139,16 @@ function render({ scrollTop = false, scrollBehavior = 'smooth' } = {}) {
     document.getElementById('presence-details-panel')?.classList.add('is-entering');
   }
   if (shouldAnimateModal) {
-    document.getElementById('modal-backdrop')?.classList.add('is-entering');
-    document.querySelector('.modal')?.classList.add('is-entering');
+    if (pendingGenieOpen && currentModalType === 'casualMatch' && !prefersReducedMotion()) {
+      pendingGenieOpen = false;
+      playGenieModalOpenAnimation();
+    } else {
+      pendingGenieOpen = false;
+      document.getElementById('modal-backdrop')?.classList.add('is-entering');
+      document.querySelector('.modal')?.classList.add('is-entering');
+    }
+  } else if (!currentModalType) {
+    pendingGenieOpen = false;
   }
   if (modalChanged && prevModalScroll && document.querySelector('.modal')) {
     document.querySelector('.modal').scrollTop = prevModalScroll;
@@ -1562,17 +1783,7 @@ function bindAppEvents({ bindMain = true, bindModal = true } = {}) {
 
   // Modal close & actions
   const closeActiveModal = (opts = {}) => {
-    ui.modal = null;
-    if (opts?.fromSwipe) {
-      ui.lastModalTriggerSelector = null;
-      render();
-      if (document.activeElement instanceof HTMLElement) {
-        document.activeElement.blur();
-      }
-      return;
-    }
-    render();
-    restoreFocusAfterModal();
+    closeModalWithOptionalGenie({ fromSwipe: Boolean(opts?.fromSwipe) });
   };
   bindOnce(document.getElementById('btn-close-modal'), 'click', closeActiveModal);
   bindOnce(document.getElementById('btn-close-modal-cancel'), 'click', closeActiveModal);
@@ -1585,9 +1796,7 @@ function bindAppEvents({ bindMain = true, bindModal = true } = {}) {
   });
   bindOnce(document.getElementById('modal-backdrop'), 'click', (e) => {
     if (e.target.id === 'modal-backdrop') {
-      ui.modal = null;
-      render();
-      restoreFocusAfterModal();
+      closeModalWithOptionalGenie();
     }
   });
   attachModalSwipeClose(
@@ -1928,8 +2137,7 @@ function bindAppEvents({ bindMain = true, bindModal = true } = {}) {
 
   bindOnce(document.getElementById('btn-reset-demo'), 'click', () => {
     ui.state = { mode: 'local', lastSyncedAt: new Date().toISOString(), ...resetLocalDemoData() };
-    ui.selectedMatchdayId =
-      ui.state.matchdays.find((m) => m.status === 'open')?.id || ui.state.matchdays[0]?.id;
+    ui.selectedMatchdayId = getCurrentMatchdayId(ui.state);
     ui.draftMatchdayId = null;
     ui.modal = null;
     showToast('Demo-data hersteld.');

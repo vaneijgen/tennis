@@ -1,5 +1,5 @@
 // Pure UI escaping, formatting & state-lookup helpers
-import { formatMatchdayLabel } from '../data/defaultData.js';
+import { formatLocalISO, formatMatchdayLabel } from '../data/defaultData.js';
 
 export function escapeHtml(str) {
   return String(str ?? '')
@@ -112,6 +112,24 @@ export function getSelectedMatchday(ui) {
     ui.state.matchdays.find((m) => m.id === ui.selectedMatchdayId) ||
     ui.state.matchdays[0]
   );
+}
+
+export function getCurrentMatchdayId(state, todayISO = formatLocalISO()) {
+  const matchdays = state?.matchdays || [];
+  if (!matchdays.length) return null;
+  const openMds = matchdays
+    .filter((m) => m.status === 'open')
+    .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
+  const upcomingOpen = openMds.filter((m) => String(m.date || '') >= todayISO);
+  return upcomingOpen[0]?.id || openMds[0]?.id || matchdays[0]?.id || null;
+}
+
+export function isHomeFabVisible(ui, todayISO = formatLocalISO()) {
+  if (!ui || ui.activeTab !== 'woensdag') return false;
+  const selected = getSelectedMatchday(ui);
+  if (!selected) return false;
+  const currentId = getCurrentMatchdayId(ui.state, todayISO);
+  return Boolean(currentId && selected.id === currentId);
 }
 
 export function getMatchdaySummary(md, matches = []) {

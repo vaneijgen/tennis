@@ -340,7 +340,23 @@ export function renderWoensdagTab(ui) {
   const myStatusDotClass =
     myStatus === 'yes' ? 'is-yes' : myStatus === 'no' ? 'is-no' : 'is-pending';
 
-  const rsvpCardHtml = md ? `
+  const rsvpCardHtml = md
+    ? myStatus === 'yes'
+      ? `
+    <section class="rsvp-card is-confirmed-yes" aria-label="Jouw deelname is doorgegeven">
+      <div class="rsvp-confirmed-info">
+        <span class="rsvp-confirmed-icon" aria-hidden="true">${ICONS.check}</span>
+        <div class="rsvp-confirmed-text">
+          <span class="rsvp-confirmed-title">Aanwezig doorgegeven</span>
+          <span class="rsvp-confirmed-sub">${escapeHtml(cleanMatchdayLabel(md.label))}</span>
+        </div>
+      </div>
+      <button type="button" class="rsvp-btn-cancel" data-my-rsvp="no" aria-label="Toch afwezig doorgeven">
+        Toch niet
+      </button>
+    </section>
+  `
+      : `
     <section class="rsvp-card">
       <div>
         <div class="section-label">Jouw deelname</div>
@@ -356,7 +372,8 @@ export function renderWoensdagTab(ui) {
         <button class="rsvp-btn ${myStatus === 'no' ? 'active-no' : ''}" data-my-rsvp="no">Afwezig</button>
       </div>
     </section>
-  ` : '';
+  `
+    : '';
 
   const attendanceCardHtml = md ? `
     <section class="card attendance-card">
@@ -365,15 +382,15 @@ export function renderWoensdagTab(ui) {
           <div class="section-label">Aanwezigheid</div>
           <h2 class="card-title">${attendingCount} van 8 bevestigd</h2>
         </div>
-        <span class="tag ${canShuffle ? 'tag-green' : 'tag-neutral'}">
-          ${attendingCount === 8
-            ? 'Compleet'
-            : attendingCount === 6
-              ? '6/8 · dubbel + enkel'
-              : attendingCount === 4
-                ? '4/8 · 1 dubbel'
-                : `Nog ${8 - attendingCount} nodig`}
-        </span>
+        ${canShuffle ? `
+          <span class="tag tag-green">
+            ${attendingCount === 8
+              ? 'Compleet'
+              : attendingCount === 6
+                ? '6/8 · dubbel + enkel'
+                : '4/8 · 1 dubbel'}
+          </span>
+        ` : ''}
       </div>
 
       <div class="attendance-summary">
@@ -470,24 +487,34 @@ export function renderWoensdagTab(ui) {
     ${md ? `
       ${isDrafted ? `
         <div class="presence-collapsible ${presenceExpanded ? 'is-expanded' : ''}">
-          <button
-            type="button"
-            class="presence-toggle-bar"
-            id="btn-toggle-presence-details"
-            aria-expanded="${presenceExpanded}"
-            aria-controls="presence-details-panel"
-          >
-            <span class="presence-toggle-summary">
-              <span class="attendance-dot ${myStatusDotClass}" aria-hidden="true"></span>
-              <span>Jij: <strong>${myStatusLabel}</strong></span>
-              <span class="presence-toggle-sep" aria-hidden="true">·</span>
-              <span><strong>${attendingCount}/8</strong> aanwezig</span>
-            </span>
-            <span class="presence-toggle-action">
-              <span>${presenceExpanded ? 'Verberg' : 'Deelname'}</span>
-              <span class="presence-toggle-chevron" aria-hidden="true">${ICONS.chevronDown}</span>
-            </span>
-          </button>
+          <div class="presence-toggle-row ${myStatus === 'yes' ? 'is-confirmed-yes' : ''}">
+            <button
+              type="button"
+              class="presence-toggle-bar"
+              id="btn-toggle-presence-details"
+              aria-expanded="${presenceExpanded}"
+              aria-controls="presence-details-panel"
+            >
+              <span class="presence-toggle-summary">
+                ${myStatus === 'yes'
+                  ? `<span class="rsvp-confirmed-icon is-mini" aria-hidden="true">${ICONS.check}</span>
+                     <span><strong>Aanwezig doorgegeven</strong></span>`
+                  : `<span class="attendance-dot ${myStatusDotClass}" aria-hidden="true"></span>
+                     <span>Jij: <strong>${myStatusLabel}</strong></span>`}
+                <span class="presence-toggle-sep" aria-hidden="true">·</span>
+                <span><strong>${attendingCount}/8</strong></span>
+              </span>
+              <span class="presence-toggle-action">
+                <span>${presenceExpanded ? 'Verberg' : 'Deelname'}</span>
+                <span class="presence-toggle-chevron" aria-hidden="true">${ICONS.chevronDown}</span>
+              </span>
+            </button>
+            ${myStatus === 'yes' && !presenceExpanded ? `
+              <button type="button" class="rsvp-btn-cancel is-inline" data-my-rsvp="no" aria-label="Toch afwezig doorgeven">
+                Toch niet
+              </button>
+            ` : ''}
+          </div>
           ${presenceExpanded ? `
             <div class="presence-details-panel" id="presence-details-panel">
               ${rsvpCardHtml}
