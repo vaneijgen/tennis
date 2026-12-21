@@ -189,6 +189,7 @@ test('Alle views escapen vijandige speler-/datum-/award-invoer (XSS & attribute 
   assert.match(woensdagHtml, /class="court-arena">Philippe-Chatrier<\/div>/);
   assert.match(woensdagHtml, /aria-label="Delta 10">Δ 10</);
   assert.match(woensdagHtml, /class="court-player-name"/);
+  assert.equal(woensdagHtml.includes('court-team-total'), false);
   assert.equal(/Duo [AB]|Speler [AB]/.test(woensdagHtml), false);
   assert.equal(woensdagHtml.includes('Topbalans'), false);
 

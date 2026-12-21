@@ -197,9 +197,6 @@ export function renderCourtCard(m, playersMap, ui, isSwapMode = false) {
         <div class="court-teams">
           <div class="court-team ${aWon ? 'winner' : ''}">
             ${teamA.map(renderPlayerRow).join('')}
-            <div class="court-team-total">
-              <span>${m.teamARating} ptn</span>
-            </div>
           </div>
 
           <div class="court-vs">
@@ -214,9 +211,6 @@ export function renderCourtCard(m, playersMap, ui, isSwapMode = false) {
 
           <div class="court-team ${bWon ? 'winner' : ''}">
             ${teamB.map(renderPlayerRow).join('')}
-            <div class="court-team-total">
-              <span>${m.teamBRating} ptn</span>
-            </div>
           </div>
         </div>
 
