@@ -437,6 +437,7 @@ test('Alle 6 modals renderen schoon en escapen vijandige payloads', () => {
     { type: 'score', payload: { matchId: ui.state.matches[0].id, sets: [{ a: 6, b: 4 }, { a: 2, b: 3 }], activeSetIdx: 1 } },
     { type: 'award', payload: {} },
     { type: 'addGuest', payload: {} },
+    { type: 'notifications', payload: {} },
     { type: 'matchdayPicker', payload: { year: 2026, month: 11, selectedDate: '2026-12-20' } },
     { type: 'newMatchday', payload: { initialDate: '2026-12-20', date: '2026-12-20' } },
     { type: 'settings', payload: {} },
@@ -774,5 +775,22 @@ test('Losse enkel tussen vaste spelers toont bevestigingsverzoek aan tegenstande
     selectedMatchdayId: 'md-1',
   });
   assert.match(opponentHome, /Bevestig losse enkel/);
+
+  // Meldingen-modal toont bevestigingsverzoek enkel aan de tegenstander
+  const submitterNotifs = renderModal({
+    state: baseState,
+    currentUserId: 'reg-1',
+    modal: { type: 'notifications', payload: {} },
+  });
+  assert.match(submitterNotifs, /Geen openstaande meldingen/);
+  const opponentNotifs = renderModal({
+    state: baseState,
+    currentUserId: 'reg-2',
+    modal: { type: 'notifications', payload: {} },
+  });
+  assert.match(opponentNotifs, /1 te bevestigen/);
+  assert.match(opponentNotifs, /Tom vs Bart/);
+  assert.match(opponentNotifs, /data-confirm-casual="cm-pend"/);
+  assert.match(opponentNotifs, /data-edit-casual="cm-pend"/);
   assert.match(opponentHome, /data-confirm-casual="cm-pend"/);
 });

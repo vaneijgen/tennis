@@ -47,6 +47,7 @@ import { renderModal } from './ui/modals.js';
 import { applyRouteToUi, formatRouteHash, parseRouteHash } from './ui/router.js';
 import { attachModalSwipeClose } from './ui/swipeClose.js';
 import {
+  canUserConfirmCasualMatch,
   cssAttrEscape,
   escapeHtml,
   getCurrentMatchdayId,
@@ -721,6 +722,12 @@ function bindShellEvents() {
 
   document.getElementById('btn-sync')?.addEventListener('click', () => reloadData(false));
 
+  document.getElementById('btn-open-notifications')?.addEventListener('click', () => {
+    ui.lastModalTriggerSelector = captureFocusDescriptor();
+    ui.modal = { type: 'notifications', payload: {} };
+    render();
+  });
+
   document.getElementById('btn-quick-casual-match')?.addEventListener('click', () => {
     launchCasualModalFromBall();
   });
@@ -945,6 +952,21 @@ function updateShellChrome(user) {
     syncBtn.classList.toggle('is-syncing', Boolean(ui.syncing));
     syncBtn.disabled = Boolean(ui.syncing);
   }
+  const pendingCount = user
+    ? (ui.state?.casualMatches || []).filter((cm) => canUserConfirmCasualMatch(cm, user.id)).length
+    : 0;
+  const badgeEl = document.getElementById('notif-badge');
+  if (badgeEl) {
+    badgeEl.hidden = pendingCount === 0;
+    badgeEl.textContent = pendingCount > 9 ? '9+' : String(pendingCount);
+  }
+  const bellBtn = document.getElementById('btn-open-notifications');
+  if (bellBtn) {
+    const label = pendingCount > 0 ? `Meldingen (${pendingCount} te bevestigen)` : 'Meldingen';
+    bellBtn.setAttribute('aria-label', label);
+    bellBtn.setAttribute('title', label);
+    bellBtn.classList.toggle('has-pending', pendingCount > 0);
+  }
   const userNameEl = document.getElementById('header-user-name');
   if (userNameEl && user && userNameEl.textContent !== user.shortName) {
     userNameEl.textContent = user.shortName;
@@ -1061,6 +1083,10 @@ function render({ scrollTop = false, scrollBehavior = 'smooth' } = {}) {
               ${ui.state.mode === 'supabase' ? `
                 <button type="button" class="icon-btn icon-btn-plain ${ui.syncing ? 'is-syncing' : ''}" id="btn-sync" aria-label="Vernieuwen" title="Vernieuwen" ${ui.syncing ? 'disabled' : ''}>${ICONS.refresh}</button>
               ` : ''}
+              <button type="button" class="icon-btn icon-btn-plain notif-btn" id="btn-open-notifications" aria-label="Meldingen" title="Meldingen">
+                ${ICONS.bell}
+                <span class="notif-badge" id="notif-badge" hidden></span>
+              </button>
               <button type="button" class="user-pill" id="btn-open-settings" aria-label="Profiel en instellingen">
                 <span id="header-user-name">${escapeHtml(user.shortName)}</span>
                 ${ICONS.settings}

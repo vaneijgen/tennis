@@ -20,6 +20,7 @@ import {
 import { computePlayerStats, getHeadToHeadSummary } from '../stats.js';
 import { ICONS } from './icons.js';
 import {
+  canUserConfirmCasualMatch,
   escapeHtml,
   getAllStatsMatches,
   getCurrentUser,
@@ -1039,6 +1040,52 @@ export function renderModal(ui) {
           <div class="modal-actions">
             <button type="button" class="btn btn-outline flex-1" id="btn-close-modal-cancel">Annuleer</button>
             <button type="button" class="btn btn-green flex-2" id="btn-confirm-interclub">${isEdit ? 'Opslaan' : 'Toevoegen'}</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  if (type === 'notifications') {
+    const user = getCurrentUser(ui);
+    const playersMap = getPlayersMap(ui.state);
+    const pending = (ui.state.casualMatches || []).filter((cm) =>
+      canUserConfirmCasualMatch(cm, user?.id)
+    );
+    return `
+      <div class="modal-backdrop" id="modal-backdrop">
+        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title-notifications">
+          <div class="guest-modal-header">
+            <h2 class="card-title" id="modal-title-notifications">Meldingen</h2>
+            ${pending.length > 0 ? `<span class="muted text-xs">${pending.length} te bevestigen</span>` : ''}
+          </div>
+          ${pending.length === 0 ? `
+            <p class="muted m-0">Geen openstaande meldingen.</p>
+          ` : `
+            <div class="notif-list">
+              ${pending.map((cm) => {
+                const pA = playersMap.get(cm.playerAId);
+                const pB = playersMap.get(cm.playerBId);
+                const scoreText = formatMatchScore(cm, ', ');
+                const submitterName = playersMap.get(cm.createdBy)?.shortName || 'Je tegenstander';
+                const dateLabel = cleanMatchdayLabel(formatMatchdayLabel(cm.playedAt));
+                return `
+                  <div class="notif-item">
+                    <div class="notif-item-copy">
+                      <strong>${escapeHtml(pA?.shortName || '?')} vs ${escapeHtml(pB?.shortName || '?')} · ${escapeHtml(scoreText)}</strong>
+                      <span class="muted text-xs">${escapeHtml(submitterName)} gaf deze uitslag door (${escapeHtml(dateLabel)})</span>
+                    </div>
+                    <div class="notif-item-actions">
+                      <button type="button" class="btn btn-green btn-sm" data-confirm-casual="${escapeHtml(cm.id)}">Bevestig</button>
+                      <button type="button" class="btn btn-outline btn-sm" data-edit-casual="${escapeHtml(cm.id)}">Aanpassen</button>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          `}
+          <div class="modal-actions">
+            <button type="button" class="btn btn-outline flex-1" id="btn-close-modal">Sluit</button>
           </div>
         </div>
       </div>

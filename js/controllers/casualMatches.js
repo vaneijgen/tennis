@@ -2,6 +2,7 @@
 import { formatLocalISO, parseISODate } from '../data/defaultData.js';
 import { store } from '../store.js';
 import {
+  canUserConfirmCasualMatch,
   getCurrentUser,
   getPlayersMap,
   requiresCasualConfirmation,
@@ -71,6 +72,14 @@ export function bindCasualMatchEvents({
         if (!id || !userId) return;
         await store.confirmCasualMatch(ui.state, id, userId);
         showToast('Score bevestigd!');
+        if (ui.modal?.type === 'notifications') {
+          const remaining = (ui.state.casualMatches || []).filter((cm) =>
+            canUserConfirmCasualMatch(cm, userId)
+          ).length;
+          if (remaining === 0) {
+            ui.modal = null;
+          }
+        }
         render();
       })
     );
