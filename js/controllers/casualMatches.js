@@ -83,19 +83,38 @@ export function bindCasualMatchEvents({
     });
   });
 
+  const syncLiveCasualFields = () => {
+    if (ui.modal?.type !== 'casualMatch') return;
+    const dateEl = document.getElementById('casual-date-input');
+    if (dateEl?.value && parseISODate(dateEl.value)) {
+      ui.modal.payload.playedAt = dateEl.value;
+    }
+    const aEl = document.getElementById('casual-player-a');
+    if (aEl?.value) ui.modal.payload.playerAId = aEl.value;
+    const bEl = document.getElementById('casual-player-b');
+    if (bEl?.value) ui.modal.payload.playerBId = bEl.value;
+  };
+
   bindOnce(document.getElementById('casual-player-a'), 'change', (e) => {
     if (ui.modal?.type !== 'casualMatch') return;
+    syncLiveCasualFields();
     ui.modal.payload.playerAId = e.target.value;
     render();
   });
 
   bindOnce(document.getElementById('casual-player-b'), 'change', (e) => {
     if (ui.modal?.type !== 'casualMatch') return;
+    syncLiveCasualFields();
     ui.modal.payload.playerBId = e.target.value;
     render();
   });
 
-  bindOnce(document.getElementById('casual-date-input'), 'change', (e) => {
+  const dateInput = document.getElementById('casual-date-input');
+  bindOnce(dateInput, 'input', (e) => {
+    if (ui.modal?.type !== 'casualMatch') return;
+    if (parseISODate(e.target.value)) ui.modal.payload.playedAt = e.target.value;
+  });
+  bindOnce(dateInput, 'change', (e) => {
     if (ui.modal?.type !== 'casualMatch') return;
     if (parseISODate(e.target.value)) ui.modal.payload.playedAt = e.target.value;
   });

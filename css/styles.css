@@ -267,46 +267,80 @@ svg.icon {
   background: rgba(255, 255, 255, 0.18);
 }
 
-/* Floating Action Button (Losse enkel snel toevoegen) */
+/* Floating Action Button — Tennis Ball Bubble (Losse enkel snel toevoegen) */
 .fab-enkel {
   position: fixed;
   right: max(16px, calc((100vw - 660px) / 2 + 16px));
   bottom: calc(74px + max(0px, calc(env(safe-area-inset-bottom, 0px) - 14px)));
   z-index: 35;
-  width: 56px;
-  height: 56px;
+  width: 58px;
+  height: 58px;
   border-radius: 50%;
-  background: var(--rg-clay);
-  color: #fff;
+  background: radial-gradient(circle at 32% 26%, #EEFA73 0%, #CEE526 54%, #9FB812 100%);
+  border: 1.5px solid rgba(255, 255, 255, 0.55);
+  color: var(--rg-green-dark);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  box-shadow:
+    inset -3px -4px 8px rgba(74, 92, 0, 0.22),
+    inset 2px 3px 6px rgba(255, 255, 255, 0.48),
+    0 6px 18px rgba(15, 42, 33, 0.22),
+    0 2px 6px rgba(15, 42, 33, 0.14);
+  transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.16s ease, bottom 0.18s ease, box-shadow 0.16s ease;
+}
+
+.fab-ball-seams {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.fab-ball-seams path {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.92);
+  stroke-width: 2.7;
+  stroke-linecap: round;
+}
+
+.fab-enkel-content {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 1px;
-  box-shadow: 0 6px 18px rgba(194, 84, 45, 0.36), 0 2px 6px rgba(15, 42, 33, 0.16);
-  transition: transform 0.14s ease, opacity 0.16s ease, bottom 0.18s ease, background 0.14s ease, box-shadow 0.14s ease;
 }
 
 .fab-enkel:hover {
-  background: var(--rg-clay-dark);
-  box-shadow: 0 8px 22px rgba(194, 84, 45, 0.42), 0 3px 8px rgba(15, 42, 33, 0.2);
+  transform: scale(1.06) rotate(8deg);
+  box-shadow:
+    inset -3px -4px 8px rgba(74, 92, 0, 0.22),
+    inset 2px 3px 6px rgba(255, 255, 255, 0.52),
+    0 9px 22px rgba(15, 42, 33, 0.26),
+    0 3px 8px rgba(15, 42, 33, 0.16);
 }
 
 .fab-enkel:active {
-  transform: scale(0.93);
+  transform: scale(0.92) rotate(-4deg);
 }
 
 .fab-enkel svg.icon {
-  width: 20px;
-  height: 20px;
-  stroke-width: 2.5;
+  width: 21px;
+  height: 21px;
+  stroke-width: 3;
 }
 
 .fab-enkel-label {
-  font-size: 9.5px;
+  font-size: 9px;
   font-weight: 800;
   line-height: 1;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.025em;
+  text-transform: uppercase;
 }
 
 .app-shell.has-fantasy-sticky .fab-enkel {
@@ -3266,12 +3300,22 @@ details.breakdown-details summary::-webkit-details-marker {
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .fab-enkel {
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.48), 0 2px 6px rgba(0, 0, 0, 0.3);
+    border-color: rgba(255, 255, 255, 0.32);
+    box-shadow:
+      inset -3px -4px 8px rgba(74, 92, 0, 0.24),
+      inset 2px 3px 6px rgba(255, 255, 255, 0.42),
+      0 8px 22px rgba(0, 0, 0, 0.52),
+      0 2px 6px rgba(0, 0, 0, 0.32);
   }
 }
 
 :root[data-theme="dark"] .fab-enkel {
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.48), 0 2px 6px rgba(0, 0, 0, 0.3);
+  border-color: rgba(255, 255, 255, 0.32);
+  box-shadow:
+    inset -3px -4px 8px rgba(74, 92, 0, 0.24),
+    inset 2px 3px 6px rgba(255, 255, 255, 0.42),
+    0 8px 22px rgba(0, 0, 0, 0.52),
+    0 2px 6px rgba(0, 0, 0, 0.32);
 }
 
 /* ============================================================
@@ -3555,8 +3599,96 @@ details.breakdown-details summary::-webkit-details-marker {
 
 .enkels-form-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 10px;
+}
+
+.modal-close-x {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--rg-muted);
+  flex-shrink: 0;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.modal-close-x:hover {
+  background: var(--rg-bg);
+  color: var(--rg-ink);
+}
+
+.modal-casual .card-title {
+  font-size: 18px;
+  line-height: 1.2;
+}
+
+.modal-casual .form-field {
+  min-width: 0;
+  margin-bottom: 10px;
+}
+
+.modal-casual .form-field label {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--rg-muted);
+}
+
+.modal-casual .form-field select,
+.modal-casual .form-field input[type="date"] {
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  padding: 0 11px;
+  border-radius: 8px;
+  border: 1px solid var(--rg-line);
+  background: var(--rg-surface);
+  color: var(--rg-ink);
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.modal-casual .score-teams-header {
+  font-size: 14px;
+  margin: 12px 0 8px;
+}
+
+.modal-casual .set-editor-top strong {
+  font-size: 13px;
+}
+
+.modal-casual .stepper-val {
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 24px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  min-width: 30px;
+}
+
+.modal-casual .stepper-btn {
+  width: 36px;
+  height: 36px;
+  font-size: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.modal-casual .score-summary-bar {
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.modal-casual .modal-actions .btn {
+  font-size: 14px;
+  min-height: 42px;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -3569,4 +3701,14 @@ details.breakdown-details summary::-webkit-details-marker {
 :root[data-theme="dark"] .enkels-player-link.is-winner,
 :root[data-theme="dark"] .enkels-player-link:hover {
   color: #7ED4B7;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .modal-casual .form-field input[type="date"] {
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme="dark"] .modal-casual .form-field input[type="date"] {
+  color-scheme: dark;
 }

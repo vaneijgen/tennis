@@ -536,8 +536,12 @@ test('Alle 6 modals renderen schoon en escapen vijandige payloads', () => {
       },
     },
   });
+  assert.match(casualModalHtml, /class="modal modal-casual"/);
+  assert.match(casualModalHtml, /id="casual-date-input" value="2026-12-20"/);
   assert.match(casualModalHtml, /id="btn-confirm-casual-match"/);
   assert.match(casualModalHtml, /Losse enkel · Buiten Fantasy/);
+  assert.equal(casualModalHtml.includes('Snelle score'), false);
+  assert.equal(casualModalHtml.includes('data-casual-preset-score'), false);
   assertNoUnescapedInjection(casualModalHtml, 'Casual match modal');
 
   // Matchday summary helper

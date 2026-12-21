@@ -33,7 +33,14 @@ import {
 
 const DEFAULT_PLAYERS_BY_ID = new Map(DEFAULT_PLAYERS.map((p) => [p.id, p]));
 
-export function renderSetEditor({ sets, activeSetIdx = 0, nameA, nameB, attrPrefix = '' }) {
+export function renderSetEditor({
+  sets,
+  activeSetIdx = 0,
+  nameA,
+  nameB,
+  attrPrefix = '',
+  showPresets = true,
+}) {
   const safeSets = Array.isArray(sets) && sets.length > 0 ? sets : [{ a: 6, b: 4 }];
   const activeIdx = Math.min(activeSetIdx, safeSets.length - 1);
   const previewSets = safeSets.filter((s, idx) => idx === 0 || s.a > 0 || s.b > 0);
@@ -91,14 +98,16 @@ export function renderSetEditor({ sets, activeSetIdx = 0, nameA, nameB, attrPref
       }).join('')}
     </div>
 
-    <div class="muted preset-caption">
-      Snelle score voor Set ${activeIdx + 1}
-    </div>
-    <div class="preset-row mt-6" aria-label="Snelle scores">
-      ${[[6, 4], [6, 3], [6, 2], [6, 0], [7, 5], [7, 6], [4, 6], [3, 6]].map(([a, b]) => `
-        <button type="button" class="preset-btn" data-${p}preset-score="${a}-${b}">${a}–${b}</button>
-      `).join('')}
-    </div>
+    ${showPresets ? `
+      <div class="muted preset-caption">
+        Snelle score voor Set ${activeIdx + 1}
+      </div>
+      <div class="preset-row mt-6" aria-label="Snelle scores">
+        ${[[6, 4], [6, 3], [6, 2], [6, 0], [7, 5], [7, 6], [4, 6], [3, 6]].map(([a, b]) => `
+          <button type="button" class="preset-btn" data-${p}preset-score="${a}-${b}">${a}–${b}</button>
+        `).join('')}
+      </div>
+    ` : ''}
 
     ${safeSets.length < 3 ? `
       <button type="button" class="btn btn-outline btn-sm btn-block mt-10" id="btn-${p}add-set">
@@ -825,13 +834,13 @@ export function renderModal(ui) {
 
     return `
       <div class="modal-backdrop" id="modal-backdrop">
-        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title-casual">
+        <div class="modal modal-casual" role="dialog" aria-modal="true" aria-labelledby="modal-title-casual">
           <div class="card-header modal-header-sticky">
             <div>
               <div class="section-label">Losse enkel · Buiten Fantasy</div>
               <h2 class="card-title mt-2" id="modal-title-casual">${isEdit ? 'Enkel bewerken' : 'Nieuwe enkel'}</h2>
             </div>
-            <button type="button" class="btn btn-outline btn-sm" id="btn-close-modal">Sluiten</button>
+            <button type="button" class="btn-ghost modal-close-x" id="btn-close-modal" aria-label="Sluiten">✕</button>
           </div>
 
           <div class="enkels-form-grid">
@@ -860,9 +869,10 @@ export function renderModal(ui) {
             nameA,
             nameB,
             attrPrefix: 'casual',
+            showPresets: false,
           })}
 
-          <div class="modal-actions">
+          <div class="modal-actions mt-12">
             <button type="button" class="btn btn-outline flex-1" id="btn-close-modal-cancel">Annuleer</button>
             <button type="button" class="btn btn-green flex-2" id="btn-confirm-casual-match">${isEdit ? 'Opslaan' : 'Toevoegen'}</button>
           </div>

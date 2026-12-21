@@ -843,8 +843,14 @@ function render({ scrollTop = false, scrollBehavior = 'smooth' } = {}) {
         <main class="main-content" id="main-content"></main>
 
         <button type="button" class="fab-enkel" id="btn-quick-casual-match" aria-label="Losse enkel toevoegen" title="Losse enkel toevoegen">
-          ${ICONS.plus}
-          <span class="fab-enkel-label">Enkel</span>
+          <svg class="fab-ball-seams" viewBox="0 0 56 56" aria-hidden="true">
+            <path d="M9 11 C21 21, 21 35, 9 45" />
+            <path d="M47 11 C35 21, 35 35, 47 45" />
+          </svg>
+          <span class="fab-enkel-content">
+            ${ICONS.plus}
+            <span class="fab-enkel-label">Enkel</span>
+          </span>
         </button>
 
         <nav class="bottom-nav" aria-label="Hoofdnavigatie">
