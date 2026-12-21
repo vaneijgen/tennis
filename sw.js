@@ -1,5 +1,5 @@
-// Service Worker voor TENNIS OP WOENSDAG (PWA cache + Web Push voor Android & iOS)
-const CACHE_NAME = 'de-beekers-v76';
+// Service Worker voor DE BEEKERS (PWA cache + Web Push voor Android & iOS)
+const CACHE_NAME = 'de-beekers-v77';
 const FONT_CACHE_NAME = 'de-beekers-fonts-v1';
 const FETCH_TIMEOUT_MS = 3500;
 const CORE_ASSETS = [
@@ -113,7 +113,7 @@ self.addEventListener('fetch', (event) => {
 // Web Push (Android + iOS 16.4+ PWA op beginscherm)
 self.addEventListener('push', (event) => {
   let payload = {
-    title: 'TENNIS OP WOENSDAG',
+    title: 'DE BEEKERS',
     body: 'Speel je woensdag mee? Zet je even op Aanwezig of Afwezig!',
     url: './',
   };

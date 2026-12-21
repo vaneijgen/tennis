@@ -57,7 +57,7 @@ const subs = await res.json();
 console.log(`Verstuur maandag-herinnering naar ${subs.length} toestel(len)...`);
 
 const payload = JSON.stringify({
-  title: 'TENNIS OP WOENSDAG',
+  title: 'DE BEEKERS',
   body: 'Speel je woensdag mee? Zet je op Aanwezig of Afwezig — Fantasy sluit woensdag om 20:00!',
   url: APP_URL,
 });

@@ -3,7 +3,7 @@
   "version": "1.2.0",
   "private": true,
   "type": "module",
-  "description": "TENNIS OP WOENSDAG — Tussenstop Fantasy PWA",
+  "description": "DE BEEKERS — Tussenstop Fantasy PWA",
   "scripts": {
     "test": "node --test tests/*.test.mjs",
     "check": "find js -name '*.js' | sort | xargs node --check && node --check sw.js scripts/send-monday-push.mjs",

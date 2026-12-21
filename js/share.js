@@ -6,44 +6,41 @@ import { getBalanceBadge } from './shuffler.js';
 
 export function formatDrawForWhatsApp(matchday, dayMatches, playersMap) {
   if (!matchday || !dayMatches?.length) return '';
-  const rounds = [...new Set(dayMatches.map((m) => m.roundNumber))].sort((a, b) => a - b);
+  const sortedMatches = [...dayMatches].sort(
+    (a, b) => (a.roundNumber || 0) - (b.roundNumber || 0) || a.courtNumber - b.courtNumber
+  );
 
-  const lines = [`🎾 *TENNIS OP WOENSDAG — ${cleanMatchdayLabel(matchday.label)}*`, ''];
+  const lines = [`🎾 *DE BEEKERS — Loting ${cleanMatchdayLabel(matchday.label)}*`, ''];
 
-  for (const r of rounds) {
-    lines.push(`🏟️ *Ronde ${r}*`);
-    const rMatches = dayMatches
-      .filter((m) => m.roundNumber === r)
-      .sort((a, b) => a.courtNumber - b.courtNumber);
-
-    for (const m of rMatches) {
-      const a = (m.teamAIds || []).map((id) => playersMap.get(id)?.shortName || id).join(' & ');
-      const b = (m.teamBIds || []).map((id) => playersMap.get(id)?.shortName || id).join(' & ');
-      const isSingles = (m.teamAIds || []).length === 1 && (m.teamBIds || []).length === 1;
-      const typeTag = isSingles ? ' (Enkel)' : '';
-      const diff = Math.abs((m.teamARating || 0) - (m.teamBRating || 0));
-      const bal = getBalanceBadge(diff);
-      const scoreText = m.completed ? ` → *${formatMatchScore(m, ', ')}*` : '';
-      lines.push(
-        `• Court ${m.courtNumber}${typeTag}: ${a} (${m.teamARating}) vs ${b} (${m.teamBRating})${scoreText} ${bal.emoji}`
-      );
-    }
-    lines.push('');
+  for (const m of sortedMatches) {
+    const a = (m.teamAIds || []).map((id) => playersMap.get(id)?.shortName || id).join(' & ');
+    const b = (m.teamBIds || []).map((id) => playersMap.get(id)?.shortName || id).join(' & ');
+    const isSingles = (m.teamAIds || []).length === 1 && (m.teamBIds || []).length === 1;
+    const typeTag = isSingles ? ' (Enkel)' : '';
+    const diff = Math.abs((m.teamARating || 0) - (m.teamBRating || 0));
+    const bal = getBalanceBadge(diff);
+    const scoreText = m.completed ? ` → *${formatMatchScore(m, ', ')}*` : '';
+    lines.push(
+      `• Court ${m.courtNumber}${typeTag}: ${a} (${m.teamARating}) vs ${b} (${m.teamBRating})${scoreText} ${bal.emoji}`
+    );
   }
 
-  lines.push('🏆 Vergeet je Fantasy ploeg & Kapitein (2x) niet in te vullen!');
+  lines.push(
+    '',
+    '🏆 Vergeet je Fantasy-ploeg en kapitein (2x) niet in te vullen! Durf je jezelf als kapitein aan te duiden voor de Confidence Booster (2,5x bij winst)? 💪'
+  );
   if (CONFIG.APP_URL) lines.push(CONFIG.APP_URL);
   return lines.join('\n').trim();
 }
 
 export function formatRecapForWhatsApp(matchday, dayMatches, dayAwards, fantasyBoard, playersMap) {
-  const lines = [`🏆 *Uitslagen & Stand — ${cleanMatchdayLabel(matchday.label)}*`, ''];
+  const lines = [`🏆 *DE BEEKERS — Uitslagen & Stand (${cleanMatchdayLabel(matchday.label)})*`, ''];
 
-  for (const m of [...dayMatches].sort((a, b) => a.roundNumber - b.roundNumber || a.courtNumber - b.courtNumber)) {
+  for (const m of [...dayMatches].sort((a, b) => (a.roundNumber || 0) - (b.roundNumber || 0) || a.courtNumber - b.courtNumber)) {
     if (!m.completed) continue;
     const a = (m.teamAIds || []).map((id) => playersMap.get(id)?.shortName || id).join(' & ');
     const b = (m.teamBIds || []).map((id) => playersMap.get(id)?.shortName || id).join(' & ');
-    lines.push(`🎾 R${m.roundNumber} Court ${m.courtNumber}: ${a} *${formatMatchScore(m, ', ')}* ${b}`);
+    lines.push(`🎾 Court ${m.courtNumber}: ${a} *${formatMatchScore(m, ', ')}* ${b}`);
   }
 
   if (dayAwards.length > 0) {

@@ -1,6 +1,6 @@
 # Changelog
 
-All notable improvements to **TENNIS OP WOENSDAG — Tussenstop Fantasy**.
+All notable improvements to **DE BEEKERS — Tussenstop Fantasy**.
 
 ## v1.3.0 — 2026-12-19 (Edge Function JWT Auth Wiring)
 - Added `supabase/functions/pin-login/index.ts` (verifies/sets 4-digit PIN via `service_role` bcrypt RPCs and returns a real Supabase Auth session with immutable `app_metadata`).

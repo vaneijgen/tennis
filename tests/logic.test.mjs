@@ -280,10 +280,16 @@ test('Fantasy Scout & WhatsApp formatters werken met gespeelde wedstrijden', () 
 
   const board = buildFantasyLeaderboard(DEFAULT_PLAYERS, [md], matches, picks, awards);
   const drawText = formatDrawForWhatsApp(md, matches, PLAYERS_MAP);
-  assert.match(drawText, /TENNIS OP WOENSDAG/);
+  assert.match(drawText, /DE BEEKERS/);
+  assert.equal(/TENNIS OP WOENSDAG/i.test(drawText), false);
+  assert.equal(/\bRonde\s+\d+/i.test(drawText), false);
+  assert.match(drawText, /Confidence Booster/);
   assert.match(drawText, /Court 1/);
 
   const recapText = formatRecapForWhatsApp(md, matches, awards, board, PLAYERS_MAP);
+  assert.match(recapText, /DE BEEKERS/);
+  assert.equal(/TENNIS OP WOENSDAG/i.test(recapText), false);
+  assert.equal(/\bR\d+\s+Court/i.test(recapText), false);
   assert.match(recapText, /Awards van de avond/);
   assert.match(recapText, /Fantasy Top 3/);
 

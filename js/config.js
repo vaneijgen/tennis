@@ -8,7 +8,7 @@
 // (alle gegevens worden dan in je browser opgeslagen).
 
 export const CONFIG = {
-  APP_NAME: 'TENNIS OP WOENSDAG',
+  APP_NAME: 'DE BEEKERS',
   APP_SUBTITLE: 'Tussenstop Fantasy',
   APP_URL: 'https://vaneijgen.github.io/tennis/',
   SUPABASE_URL: 'https://hxmtzlmpuvrorkuliozf.supabase.co',
