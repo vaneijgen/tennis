@@ -21,7 +21,7 @@ import {
 } from '../fantasy.js';
 import { evaluateMatchScore, formatMatchScore } from '../matchScore.js';
 import { computeFunnyHighlights, computePlayerStats } from '../stats.js';
-import { ICONS } from './icons.js';
+import { ICONS, ICONS_FILLED } from './icons.js';
 import {
   canUserConfirmCasualMatch,
   casualToMatchShape,
@@ -687,9 +687,9 @@ export function renderFantasyTab(ui) {
   const validKeys = ['ploeg', 'ploegen', 'klassement'];
   const activeKey = validKeys.includes(ui.fantasySubTab) ? ui.fantasySubTab : 'ploeg';
   const items = [
-    { key: 'ploeg', label: 'Ploeg', icon: ICONS.users },
-    { key: 'ploegen', label: 'Punten', icon: ICONS.trophy },
-    { key: 'klassement', label: 'Klassement', icon: ICONS.chart },
+    { key: 'ploeg', label: 'Ploeg', icon: 'users' },
+    { key: 'ploegen', label: 'Punten', icon: 'trophy' },
+    { key: 'klassement', label: 'Klassement', icon: 'chart' },
   ];
 
   const md = getSelectedMatchday(ui);
@@ -1234,6 +1234,12 @@ function renderSubNavPills({ title, group, activeKey, items }) {
           const isActive = item.key === activeKey;
           const tabId = `subtab-${escapeHtml(group)}-${escapeHtml(item.key)}`;
           const panelId = `subpanel-${escapeHtml(group)}`;
+          const iconMarkup =
+            typeof item.icon === 'string' && item.icon.trim().startsWith('<')
+              ? item.icon
+              : isActive
+                ? ICONS_FILLED[item.icon] || ICONS[item.icon] || ''
+                : ICONS[item.icon] || '';
           return `
             <button
               type="button"
@@ -1246,7 +1252,7 @@ function renderSubNavPills({ title, group, activeKey, items }) {
               data-subtab-group="${escapeHtml(group)}"
               data-subtab="${escapeHtml(item.key)}"
             >
-              <span class="subnav-pill-icon" aria-hidden="true">${item.icon}</span>
+              <span class="subnav-pill-icon" aria-hidden="true">${iconMarkup}</span>
               <span>${escapeHtml(item.label)}</span>
             </button>
           `;
@@ -1328,7 +1334,7 @@ function renderFantasyStandCard(ui) {
     <section class="card">
       <div class="card-header">
         <div>
-          <div class="section-label">Managerstand · +${FANTASY_RULES.ATTENDANCE_BONUS ?? 0} pt aanwezig</div>
+          <div class="section-label">Managerstand</div>
           <h2 class="card-title">Fantasy Klassement</h2>
         </div>
       </div>

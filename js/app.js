@@ -1073,7 +1073,7 @@ function render({ scrollTop = false, scrollBehavior = 'smooth' } = {}) {
     lastModalHtml = null;
     lastShellNavTab = null;
     root.innerHTML = `
-      <div class="app-shell${ui.activeTab === 'woensdag' ? ' is-home-tab' : ''}">
+      <div class="app-shell${ui.activeTab === 'woensdag' ? ' is-home-tab' : ''}${ui.activeTab === 'fantasy' ? ' is-fantasy-tab' : ''}">
         <a href="#main-content" class="skip-link">Spring naar inhoud</a>
         <header class="top-header">
           <div class="top-header-row">
@@ -1155,6 +1155,7 @@ function render({ scrollTop = false, scrollBehavior = 'smooth' } = {}) {
   const showFab = isHomeFabVisible(ui);
   const shellEl = root.querySelector('.app-shell');
   shellEl?.classList.toggle('is-home-tab', isHomeTab);
+  shellEl?.classList.toggle('is-fantasy-tab', ui.activeTab === 'fantasy');
   const fabEl = document.getElementById('btn-quick-casual-match');
   if (fabEl) {
     fabEl.hidden = !isHomeTab;

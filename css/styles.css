@@ -2854,6 +2854,30 @@ table.rg-table tr:last-child td {
   background: var(--rg-clay);
 }
 
+/* Fantasy Mode — unmistakable warm gold signature accents */
+.app-shell.is-fantasy-tab .top-header {
+  border-bottom-color: var(--rg-gold);
+}
+
+.app-shell.is-fantasy-tab .nav-btn.active {
+  color: #9A6700;
+}
+
+.app-shell.is-fantasy-tab .nav-btn.active::before {
+  background: var(--rg-gold);
+}
+
+.app-shell.is-fantasy-tab .subnav-pill.is-active {
+  background: var(--rg-gold);
+  border-color: var(--rg-gold);
+  color: var(--rg-green-dark);
+  box-shadow: 0 3px 10px rgba(217, 155, 22, 0.28);
+}
+
+.app-shell.is-fantasy-tab .subnav-pill.is-active svg.icon {
+  color: var(--rg-green-dark);
+}
+
 /* Modal */
 html.has-modal,
 body.has-modal {
@@ -3400,6 +3424,13 @@ body.is-busy .player-chip {
   :root:not([data-theme="light"]) .text-clay,
   :root:not([data-theme="light"]) .funny-winner,
   :root:not([data-theme="light"]) .nav-btn.active { color: #F29A7C; }
+  :root:not([data-theme="light"]) .app-shell.is-fantasy-tab .nav-btn.active { color: #F7D469; }
+  :root:not([data-theme="light"]) .app-shell.is-fantasy-tab .subnav-pill.is-active {
+    background: var(--rg-gold);
+    border-color: var(--rg-gold);
+    color: var(--rg-green-dark);
+    box-shadow: 0 3px 12px rgba(217, 155, 22, 0.3);
+  }
   :root:not([data-theme="light"]) .player-chip-add { background: var(--rg-surface); color: #F29A7C; }
   :root:not([data-theme="light"]) .offline-bar { color: #F7B6A0; }
 }
@@ -3491,6 +3522,13 @@ body.is-busy .player-chip {
 :root[data-theme="dark"] .text-clay,
 :root[data-theme="dark"] .funny-winner,
 :root[data-theme="dark"] .nav-btn.active { color: #F29A7C; }
+:root[data-theme="dark"] .app-shell.is-fantasy-tab .nav-btn.active { color: #F7D469; }
+:root[data-theme="dark"] .app-shell.is-fantasy-tab .subnav-pill.is-active {
+  background: var(--rg-gold);
+  border-color: var(--rg-gold);
+  color: var(--rg-green-dark);
+  box-shadow: 0 3px 12px rgba(217, 155, 22, 0.3);
+}
 :root[data-theme="dark"] .player-chip-add { background: var(--rg-surface); color: #F29A7C; }
 :root[data-theme="dark"] .offline-bar { color: #F7B6A0; }
 

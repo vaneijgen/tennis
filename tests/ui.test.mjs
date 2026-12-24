@@ -228,6 +228,7 @@ test('Alle views escapen vijandige speler-/datum-/award-invoer (XSS & attribute 
   const fantasyKlassementHtml = renderFantasyTab({ ...ui, fantasySubTab: 'klassement' });
   assertNoUnescapedInjection(fantasyKlassementHtml, 'Fantasy klassement');
   assert.match(fantasyKlassementHtml, /id="subtab-fantasy-klassement"[^>]*aria-selected="true"/);
+  assert.match(fantasyKlassementHtml, /<div class="section-label">Managerstand<\/div>/);
   assert.match(fantasyKlassementHtml, /Fantasy Klassement/);
   assert.match(fantasyKlassementHtml, />Wk</);
   assert.equal(fantasyKlassementHtml.includes('Jouw Fantasy Ploeg'), false);
