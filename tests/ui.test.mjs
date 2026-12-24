@@ -234,7 +234,11 @@ test('Alle views escapen vijandige speler-/datum-/award-invoer (XSS & attribute 
   assert.equal(fantasyKlassementHtml.includes('btn-open-matchday-picker'), false);
   assert.equal(fantasyKlassementHtml.includes('fantasy-sticky-bar'), false);
 
-  // Fantasy open state shows sticky save bar on Ploeg & hides non-attending players behind toggle
+  // Fantasy open state (met loting) shows sticky save bar on Ploeg & hides non-attending players behind toggle
+  const openDraftMatch = {
+    ...ui.state.matches[0],
+    completed: false,
+  };
   const fantasyOpenHtml = renderFantasyTab({
     ...ui,
     fantasySubTab: 'ploeg',
@@ -244,8 +248,8 @@ test('Alle views escapen vijandige speler-/datum-/award-invoer (XSS & attribute 
         ...ui.state.players,
         { id: 'absent-1', name: 'Afwezige Speler', shortName: 'Afwezig', points: 15, isReplacement: false, avatarColor: '#5A6962' },
       ],
-      matchdays: [{ ...ui.state.matchdays[0], date: '2099-12-23', status: 'open' }],
-      matches: [],
+      matchdays: [{ ...ui.state.matchdays[0], date: '2099-12-23', status: 'open', rsvp: { ...ui.state.matchdays[0].rsvp, 'absent-1': 'no' } }],
+      matches: [openDraftMatch],
     },
     draftPickedIds: [],
     draftCaptainId: null,
@@ -259,8 +263,8 @@ test('Alle views escapen vijandige speler-/datum-/award-invoer (XSS & attribute 
     fantasySubTab: 'ploeg',
     state: {
       ...ui.state,
-      matchdays: [{ ...ui.state.matchdays[0], date: '2099-12-23', status: 'open' }],
-      matches: [],
+      matchdays: [{ ...ui.state.matchdays[0], date: '2099-12-23', status: 'open', rsvp: { ...ui.state.matchdays[0].rsvp, 'absent-1': 'no' } }],
+      matches: [openDraftMatch],
       fantasyPicks: [
         {
           id: 'fp-saved',
@@ -835,20 +839,22 @@ test('Fantasy UI toont aanwezigheidsbonus en duidelijke Gouden Tip (zonder jargo
   const presentPloeg = renderFantasyTab({ ...ui, fantasySubTab: 'ploeg' });
   assert.match(presentPloeg, /📍 Aanwezig · \+5 pt/);
   assert.match(presentPloeg, /<span>Aanwezig \(manager\)<\/span><strong>\+5<\/strong>/);
+  assert.match(presentPloeg, /<span>Punten<\/span>/);
+  assert.equal(presentPloeg.includes('<span>Prijs</span>'), false);
 
   // Gouden Tip legt duidelijk in gewone taal uit waarom je die speler kiest (geen "Waarde-index" jargon)
   assert.match(presentPloeg, /Gouden Tip · /);
   assert.match(presentPloeg, /beste prijs-kwaliteit/);
   assert.equal(presentPloeg.includes('Waarde-index'), false);
 
-  // Afwezige gebruiker op open speeldag ziet subtiele nudge-chip om mee te spelen
+  // Afwezige gebruiker op open speeldag (met loting) ziet subtiele nudge-chip om mee te spelen
   const absentUi = {
     ...ui,
     fantasySubTab: 'ploeg',
     state: {
       ...ui.state,
       matchdays: [{ ...ui.state.matchdays[0], date: '2099-12-23', status: 'open', attendingPlayerIds: ['safe-1'] }],
-      matches: [],
+      matches: [{ ...ui.state.matches[0], completed: false }],
     },
   };
   const absentPloeg = renderFantasyTab(absentUi);
@@ -858,4 +864,83 @@ test('Fantasy UI toont aanwezigheidsbonus en duidelijke Gouden Tip (zonder jargo
   const ploegenHtml = renderFantasyTab({ ...ui, fantasySubTab: 'ploegen' });
   assert.match(ploegenHtml, /📍 Aanwezig \+5/);
   assert.match(ploegenHtml, /<strong>📍 Aanwezigheidsbonus:<\/strong> \+5 pt/);
+
+  // Geen loting blokkeert Fantasy-selectie en toont wachtbox
+  const noDraftUi = {
+    ...ui,
+    fantasySubTab: 'ploeg',
+    state: {
+      ...ui.state,
+      matchdays: [{ ...ui.state.matchdays[0], date: '2099-12-23', status: 'open', attendingPlayerIds: [ui.currentUserId], rsvp: { [ui.currentUserId]: 'yes' } }],
+      matches: [],
+    },
+  };
+  const noDraftHtml = renderFantasyTab(noDraftUi);
+  assert.match(noDraftHtml, /Wachten op de loting/);
+  assert.match(noDraftHtml, /Nog geen loting/);
+  assert.equal(noDraftHtml.includes('id="btn-save-fantasy"'), false);
+
+  // Dynamisch gastbudget toont +bonus chip wanneer gelote pool > core baseline
+  const guestBudgetUi = {
+    ...ui,
+    fantasySubTab: 'ploeg',
+    state: {
+      ...ui.state,
+      players: [
+        { id: 'c1', name: 'Core Een', shortName: 'Core1', points: 55, isReplacement: false, avatarColor: '#0F4C3A' },
+        { id: 'c2', name: 'Core Twee', shortName: 'Core2', points: 55, isReplacement: false, avatarColor: '#0F4C3A' },
+        { id: 'c3', name: 'Core Drie', shortName: 'Core3', points: 45, isReplacement: false, avatarColor: '#0F4C3A' },
+      ],
+      matchdays: [{ id: 'md-dyn', date: '2099-12-23', label: 'Woensdag 23 dec', status: 'open', attendingPlayerIds: ['c1', 'c2', 'c3'], rsvp: { c1: 'yes', c2: 'yes', c3: 'yes' } }],
+      matches: [{ id: 'm-dyn', matchdayId: 'md-dyn', teamAIds: ['c1', 'c2'], teamBIds: ['c3'], completed: false }],
+      fantasyPicks: [],
+    },
+    currentUserId: 'c1',
+    selectedMatchdayId: 'md-dyn',
+    draftPickedIds: [],
+    draftCaptainId: null,
+  };
+  const guestBudgetHtml = renderFantasyTab(guestBudgetUi);
+  // pool = 155 -> 155 * 0.53 = 82.15 -> 80 (+15 gastbudget)
+  assert.match(guestBudgetHtml, /\/ 80</);
+  assert.match(guestBudgetHtml, /\+15 gastbudget/);
+  // Overbodige "Nog X ptn over" tekst is verwijderd
+  assert.equal(/Nog \d+ ptn over/.test(guestBudgetHtml), false);
+
+  // Award-herinnering op speeldag-tab verschijnt pas als alle scores ingevuld zijn én gebruiker nog niet stemde
+  const allScoredNotVotedUi = {
+    ...ui,
+    activeTab: 'woensdag',
+    state: {
+      ...ui.state,
+      matches: [
+        { ...ui.state.matches[0], id: 'm-1', courtNumber: 1, completed: true },
+        { ...ui.state.matches[0], id: 'm-2', courtNumber: 2, completed: true },
+      ],
+      awards: [],
+    },
+  };
+  const awardBannerHtml = renderWoensdagTab(allScoredNotVotedUi);
+  assert.match(awardBannerHtml, /award-reminder-banner/);
+  assert.match(awardBannerHtml, /data-open-award-modal="true"/);
+
+  // Verdwijnt zodra 1 wedstrijd nog open staat
+  const partialScoredHtml = renderWoensdagTab({
+    ...allScoredNotVotedUi,
+    state: {
+      ...allScoredNotVotedUi.state,
+      matches: [
+        { ...ui.state.matches[0], id: 'm-1', courtNumber: 1, completed: true },
+        { ...ui.state.matches[0], id: 'm-2', courtNumber: 2, completed: false },
+      ],
+    },
+  });
+  assert.equal(partialScoredHtml.includes('award-reminder-banner'), false);
+
+  // Verdwijnt zodra gebruiker al gestemd heeft
+  const alreadyVotedHtml = renderWoensdagTab({
+    ...allScoredNotVotedUi,
+    state: { ...allScoredNotVotedUi.state, awards: ui.state.awards },
+  });
+  assert.equal(alreadyVotedHtml.includes('award-reminder-banner'), false);
 });

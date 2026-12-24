@@ -69,7 +69,43 @@ export function getFantasyDeadlineLabel(matchday, now = new Date(), matches = []
   return `Sluit ${weekdayShort} ${dateStr} om 20:00`;
 }
 
-export function validateFantasyPick(pickedPlayerIds, captainId, playersById) {
+export function hasFantasyDraft(matchday, matches = []) {
+  if (!matchday) return false;
+  return (matches || []).some((m) => m.matchdayId === matchday.id);
+}
+
+export function getFantasyBudget(matchday, players = [], matches = []) {
+  const baseBudget = CONFIG.FANTASY_BUDGET ?? 65;
+  const dayMatches = matchday
+    ? (matches || []).filter((m) => m.matchdayId === matchday.id)
+    : [];
+  const draftIds = dayMatches.flatMap((m) => [
+    ...(m.teamAIds || []),
+    ...(m.teamBIds || []),
+  ]);
+  const poolIds = [
+    ...new Set(draftIds.length > 0 ? draftIds : matchday?.attendingPlayerIds || []),
+  ];
+  if (poolIds.length === 0) return baseBudget;
+
+  const playersById =
+    players instanceof Map ? players : new Map((players || []).map((p) => [p.id, p]));
+  const poolSum = poolIds.reduce(
+    (sum, id) => sum + (playersById.get(id)?.points || 0),
+    0
+  );
+  const ratio = CONFIG.FANTASY_BUDGET_RATIO ?? 0.53;
+  const maxBudget = CONFIG.FANTASY_MAX_BUDGET ?? 150;
+  const scaled = Math.round((poolSum * ratio) / 5) * 5;
+  return Math.min(maxBudget, Math.max(baseBudget, scaled));
+}
+
+export function validateFantasyPick(
+  pickedPlayerIds,
+  captainId,
+  playersById,
+  budget = CONFIG.FANTASY_BUDGET
+) {
   const uniqueIds = [...new Set(pickedPlayerIds || [])];
   const minSize = CONFIG.FANTASY_MIN_SQUAD_SIZE ?? 2;
   const maxSize = CONFIG.FANTASY_MAX_SQUAD_SIZE ?? CONFIG.FANTASY_SQUAD_SIZE ?? 4;
@@ -98,10 +134,10 @@ export function validateFantasyPick(pickedPlayerIds, captainId, playersById) {
     totalCost += p.points || 0;
   }
 
-  if (totalCost > CONFIG.FANTASY_BUDGET) {
+  if (totalCost > budget) {
     return {
       valid: false,
-      error: `Budget overschreden (${totalCost}/${CONFIG.FANTASY_BUDGET} ptn).`,
+      error: `Budget overschreden (${totalCost}/${budget} ptn).`,
       totalCost,
     };
   }

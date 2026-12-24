@@ -22,7 +22,9 @@ import {
   calculateManagerMatchdayScore,
   calculateMatchdayPlayerScores,
   computeFantasyScout,
+  getFantasyBudget,
   getFantasyDeadlineLabel,
+  hasFantasyDraft,
   isFantasyClosed,
   validateFantasyPick,
 } from '../js/fantasy.js';
@@ -1140,4 +1142,42 @@ test('Fantasy aanwezigheidsbonus geeft vaste manager-boost aan aanwezige spelers
   // WhatsApp lotingstekst vermeldt de aanwezigheidsbonus
   const drawText = formatDrawForWhatsApp(md, matches, PLAYERS_MAP);
   assert.match(drawText, new RegExp(`\\+${bonus} pt`));
+});
+
+test('Dynamisch Fantasy-budget (~53% van effectieve loting/aanwezigen) & lotingscheck', () => {
+  const katleen = DEFAULT_PLAYERS.find((p) => p.id === 'katleen');
+  const stef = DEFAULT_PLAYERS.find((p) => p.id === 'stef');
+
+  // Core 8 (123 ptn) blijft exact 65
+  assert.equal(getFantasyBudget({ attendingPlayerIds: CORE_8.map((p) => p.id) }, DEFAULT_PLAYERS), 65);
+  // Geen aanwezigen -> fallback 65
+  assert.equal(getFantasyBudget({ attendingPlayerIds: [] }, DEFAULT_PLAYERS), 65);
+  // Katleen voor Maarten (pool 138) -> 75
+  const katForMaarten = [...CORE_8.filter((p) => p.id !== 'maarten'), katleen].map((p) => p.id);
+  assert.equal(getFantasyBudget({ attendingPlayerIds: katForMaarten }, DEFAULT_PLAYERS), 75);
+  // Katleen voor Joris (pool 175) -> 95
+  const katForJoris = [...CORE_8.filter((p) => p.id !== 'joris'), katleen].map((p) => p.id);
+  assert.equal(getFantasyBudget({ attendingPlayerIds: katForJoris }, DEFAULT_PLAYERS), 95);
+  // Stef voor Joris (pool 155) -> 80
+  const stefForJoris = [...CORE_8.filter((p) => p.id !== 'joris'), stef].map((p) => p.id);
+  assert.equal(getFantasyBudget({ attendingPlayerIds: stefForJoris }, DEFAULT_PLAYERS), 80);
+  // Katleen + Stef voor Tom & Joris (pool 205) -> 110
+  const bothGuests = [...CORE_8.filter((p) => !['tom', 'joris'].includes(p.id)), katleen, stef].map((p) => p.id);
+  assert.equal(getFantasyBudget({ attendingPlayerIds: bothGuests }, DEFAULT_PLAYERS), 110);
+  // Dubbele IDs worden ontdubbeld
+  assert.equal(getFantasyBudget({ attendingPlayerIds: [...CORE_8.map((p) => p.id), 'maarten'] }, DEFAULT_PLAYERS), 65);
+
+  // Als er een effectieve loting is, wordt het budget op de gelote spelers gebaseerd
+  const draftMatches = [
+    { matchdayId: 'md-draft', teamAIds: ['katleen', 'tom'], teamBIds: ['bjorn', 'joris'], completed: false },
+    { matchdayId: 'md-draft', teamAIds: ['maarten', 'bert'], teamBIds: ['tim', 'dirk'], completed: false },
+  ];
+  assert.equal(hasFantasyDraft({ id: 'md-draft' }, []), false);
+  assert.equal(hasFantasyDraft({ id: 'md-draft' }, draftMatches), true);
+  // Gelote pool: katleen(55)+tom(5)+bjorn(5)+joris(3)+maarten(40)+bert(30)+tim(25)+dirk(10) = 173 -> 173*0.53 = 91.69 -> 90
+  assert.equal(getFantasyBudget({ id: 'md-draft', attendingPlayerIds: [] }, DEFAULT_PLAYERS, draftMatches), 90);
+
+  // Validatie accepteert Katleen + 3 goedkoopste (68 ptn) bij budget 75, weigert bij 65
+  assert.equal(validateFantasyPick(['katleen', 'tom', 'bjorn', 'joris'], 'katleen', PLAYERS_MAP, 65).valid, false);
+  assert.equal(validateFantasyPick(['katleen', 'tom', 'bjorn', 'joris'], 'katleen', PLAYERS_MAP, 75).valid, true);
 });

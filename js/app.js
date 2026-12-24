@@ -10,6 +10,8 @@ import {
 } from './data/defaultData.js';
 import {
   buildFantasyLeaderboard,
+  getFantasyBudget,
+  hasFantasyDraft,
   isFantasyClosed,
   validateFantasyPick,
 } from './fantasy.js';
@@ -1717,7 +1719,7 @@ function bindAppEvents({ bindMain = true, bindModal = true } = {}) {
   });
 
   // Awards
-  bindOnce(document.getElementById('btn-open-award-modal'), 'click', () => {
+  const openAwardModal = () => {
     const md = getSelectedMatchday(ui);
     const eligiblePlayers = md?.attendingPlayerIds?.length
       ? ui.state.players.filter((p) => md.attendingPlayerIds.includes(p.id))
@@ -1731,6 +1733,10 @@ function bindAppEvents({ bindMain = true, bindModal = true } = {}) {
       },
     };
     render();
+  };
+  bindOnce(document.getElementById('btn-open-award-modal'), 'click', openAwardModal);
+  document.querySelectorAll('[data-open-award-modal]').forEach((btn) => {
+    bindOnce(btn, 'click', openAwardModal);
   });
 
   document.querySelectorAll('[data-select-award-key]').forEach((btn) => {
@@ -1814,8 +1820,15 @@ function bindAppEvents({ bindMain = true, bindModal = true } = {}) {
         render();
         return;
       }
+      if (!hasFantasyDraft(md, ui.state.matches)) {
+        showToast('Fantasy opent zodra de loting gemaakt is.', true);
+        render();
+        return;
+      }
       const user = getCurrentUser(ui);
-      const check = validateFantasyPick(ui.draftPickedIds, ui.draftCaptainId, getPlayersMap(ui.state));
+      const playersMap = getPlayersMap(ui.state);
+      const budget = getFantasyBudget(md, playersMap, ui.state.matches);
+      const check = validateFantasyPick(ui.draftPickedIds, ui.draftCaptainId, playersMap, budget);
       if (!check.valid) {
         showToast(check.error, true);
         return;

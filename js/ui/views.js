@@ -13,7 +13,9 @@ import {
   calculateManagerMatchdayScore,
   calculateMatchdayPlayerScores,
   computeFantasyScout,
+  getFantasyBudget,
   getFantasyDeadlineLabel,
+  hasFantasyDraft,
   isFantasyClosed,
   validateFantasyPick,
 } from '../fantasy.js';
@@ -485,9 +487,29 @@ export function renderWoensdagTab(ui) {
     </section>
   ` : '';
 
+  const allScoresCompleted = dayMatches.length > 0 && dayMatches.every((m) => m.completed);
+  const myAwardVote = dayAwards.find((a) => a.awardedBy === user.id);
+  const showAwardReminder = Boolean(
+    md && allScoresCompleted && md.attendingPlayerIds.includes(user.id) && !myAwardVote
+  );
+  const awardReminderBannerHtml = showAwardReminder ? `
+    <section class="card award-reminder-banner" role="status" aria-label="Award van de avond kiezen">
+      <div class="casual-confirm-item">
+        <div class="casual-confirm-copy">
+          <div class="section-label">Award van de avond</div>
+          <strong>Alle uitslagen zijn ingevuld — kies jouw award!</strong>
+        </div>
+        <button type="button" class="btn btn-green btn-sm" data-open-award-modal="true">
+          Kies award
+        </button>
+      </div>
+    </section>
+  ` : '';
+
   return `
     ${renderMatchdayControl(ui, md, { showToolbar: true })}
     ${pendingCasualBannerHtml}
+    ${awardReminderBannerHtml}
 
     ${md ? `
       ${isDrafted ? `
@@ -710,14 +732,18 @@ export function renderFantasyTab(ui) {
   }
 
   const closed = isFantasyClosed(md, new Date(), ui.state.matches);
+  const hasDraft = hasFantasyDraft(md, ui.state.matches);
+  const fantasyLockedByDraft = !closed && !hasDraft;
+  const budget = getFantasyBudget(md, playersMap, ui.state.matches);
+  const budgetBonus = Math.max(0, budget - CONFIG.FANTASY_BUDGET);
   const deadlineText = getFantasyDeadlineLabel(md, new Date(), ui.state.matches);
   const totalCost = ui.draftPickedIds.reduce(
     (sum, id) => sum + (playersMap.get(id)?.points || 0),
     0
   );
-  const remaining = CONFIG.FANTASY_BUDGET - totalCost;
-  const pct = Math.min(100, Math.round((totalCost / CONFIG.FANTASY_BUDGET) * 100));
-  const validation = validateFantasyPick(ui.draftPickedIds, ui.draftCaptainId, playersMap);
+  const remaining = budget - totalCost;
+  const pct = Math.min(100, Math.round((totalCost / budget) * 100));
+  const validation = validateFantasyPick(ui.draftPickedIds, ui.draftCaptainId, playersMap, budget);
 
   const confidenceMultLabel = `${String(FANTASY_RULES.CONFIDENCE_BOOSTER_MULTIPLIER).replace('.', ',')}x`;
   const attendanceBonus = FANTASY_RULES.ATTENDANCE_BONUS ?? 0;
@@ -928,21 +954,44 @@ export function renderFantasyTab(ui) {
           <h2 class="card-title">
             Jouw Fantasy Ploeg
             ${hasSavedMyPick
-              ? hasUnsavedChanges && !closed
+              ? hasUnsavedChanges && !closed && hasDraft
                 ? `<span class="tag tag-gold tag-inline">Niet opgeslagen</span>`
                 : `<span class="tag tag-green tag-inline">Opgeslagen ✓</span>`
               : ''}
           </h2>
-          <span class="tag ${closed ? 'tag-clay' : 'tag-green'}">
-            ${escapeHtml(deadlineText)}
+          <span class="tag ${closed ? 'tag-clay' : fantasyLockedByDraft ? 'tag-neutral' : 'tag-green'}">
+            ${escapeHtml(fantasyLockedByDraft ? 'Nog geen loting' : deadlineText)}
           </span>
         </div>
 
+        ${fantasyLockedByDraft ? (() => {
+          const attendingCount = (md.attendingPlayerIds || []).length;
+          const myRsvp = md.rsvp?.[user?.id] || (md.attendingPlayerIds?.includes(user?.id) ? 'yes' : null);
+          const userNeedsRsvp = Boolean(user && !user.isReplacement && !myRsvp);
+          return `
+            <div class="fantasy-wait-box" role="status">
+              <div class="fantasy-wait-title">Wachten op de loting</div>
+              <p class="fantasy-wait-desc">
+                Je kan je Fantasy-ploeg kiezen zodra de loting gemaakt is. Het budget past zich dan automatisch aan de spelers op de court aan.
+              </p>
+              <div class="fantasy-wait-chips">
+                <span class="tag tag-neutral">${attendingCount}/8 aanwezig</span>
+                <span class="tag tag-neutral">Loting bij 4, 6 of 8 spelers</span>
+              </div>
+              ${userNeedsRsvp ? `
+                <div class="fantasy-wait-actions">
+                  <button type="button" class="rsvp-btn" data-my-rsvp="yes">Aanwezig</button>
+                  <button type="button" class="rsvp-btn" data-my-rsvp="no">Afwezig</button>
+                </div>
+              ` : ''}
+            </div>
+          `;
+        })() : `
         <div class="budget-box">
           <div class="budget-top">
             <div>
               <div class="budget-label">Budget</div>
-              <div class="budget-num">${totalCost}<span class="budget-denom"> / ${CONFIG.FANTASY_BUDGET}</span></div>
+              <div class="budget-num">${totalCost}<span class="budget-denom"> / ${budget}</span></div>
             </div>
             <div class="text-right">
               <div class="budget-label">Spelers (2–${CONFIG.FANTASY_MAX_SQUAD_SIZE})</div>
@@ -950,25 +999,31 @@ export function renderFantasyTab(ui) {
             </div>
           </div>
           <div class="budget-bar-bg">
-            <div class="budget-bar-fill ${totalCost > CONFIG.FANTASY_BUDGET ? 'over' : ''}" style="width:${pct}%"></div>
+            <div class="budget-bar-fill ${totalCost > budget ? 'over' : ''}" style="width:${pct}%"></div>
           </div>
-          <div class="budget-footer">
-            <span class="budget-note">
-              ${remaining >= 0
-                ? `Nog ${remaining} ptn over · tik op C (2x)`
-                : `${Math.abs(remaining)} ptn boven budget`}
-            </span>
-            ${hasDraftConfidence || (attendanceBonus > 0 && (isUserPresent || !closed)) ? `
-              <div class="budget-bonuses">
-                ${hasDraftConfidence ? `<span class="budget-bonus-chip is-gold">💪 Zelf C · ${confidenceMultLabel}</span>` : ''}
-                ${attendanceBonus > 0 ? (isUserPresent
-                  ? `<span class="budget-bonus-chip is-mint">📍 Aanwezig · +${attendanceBonus} pt</span>`
-                  : !closed
-                    ? `<span class="budget-bonus-chip is-subtle">📍 Speel mee · +${attendanceBonus} pt</span>`
-                    : '') : ''}
+          ${(() => {
+            const hasBudgetBonuses =
+              budgetBonus > 0 ||
+              hasDraftConfidence ||
+              (attendanceBonus > 0 && (isUserPresent || !closed));
+            if (remaining >= 0 && !hasBudgetBonuses) return '';
+            return `
+              <div class="budget-footer">
+                ${remaining < 0 ? `<span class="budget-note">${Math.abs(remaining)} ptn te veel</span>` : ''}
+                ${hasBudgetBonuses ? `
+                  <div class="budget-bonuses">
+                    ${budgetBonus > 0 ? `<span class="budget-bonus-chip is-subtle">+${budgetBonus} gastbudget</span>` : ''}
+                    ${hasDraftConfidence ? `<span class="budget-bonus-chip is-gold">💪 Zelf C · ${confidenceMultLabel}</span>` : ''}
+                    ${attendanceBonus > 0 ? (isUserPresent
+                      ? `<span class="budget-bonus-chip is-mint">📍 Aanwezig · +${attendanceBonus} pt</span>`
+                      : !closed
+                        ? `<span class="budget-bonus-chip is-subtle">📍 Speel mee · +${attendanceBonus} pt</span>`
+                        : '') : ''}
+                  </div>
+                ` : ''}
               </div>
-            ` : ''}
-          </div>
+            `;
+          })()}
           <details class="rules-details">
             <summary>Puntentelling</summary>
             <div class="rules-mini-grid">
@@ -1017,7 +1072,7 @@ export function renderFantasyTab(ui) {
 
         <div class="fantasy-list-head" aria-hidden="true">
           <span>${attendingPlayersList.length > 0 ? `Aanwezig (${attendingPlayersList.length})` : 'Spelers'}</span>
-          <span>Prijs</span>
+          <span>Punten</span>
         </div>
         <div class="fantasy-list">
           ${(attendingPlayersList.length > 0 ? attendingPlayersList : nonAttendingPlayersList).map(renderFantasyPlayerRow).join('')}
@@ -1042,14 +1097,15 @@ export function renderFantasyTab(ui) {
             ` : ''}
           </div>
         ` : ''}
+        `}
       </section>
     </div>
 
-    ${!closed ? `
+    ${!closed && hasDraft ? `
       <div class="fantasy-sticky-bar" role="region" aria-label="Fantasy ploeg opslaan">
         <div class="fantasy-sticky-info">
           <div class="fantasy-sticky-nums">
-            <strong class="${totalCost > CONFIG.FANTASY_BUDGET ? 'text-clay' : ''}">${totalCost}/${CONFIG.FANTASY_BUDGET} ptn</strong>
+            <strong class="${totalCost > budget ? 'text-clay' : ''}">${totalCost}/${budget} ptn</strong>
             <span aria-hidden="true">·</span>
             <span>${ui.draftPickedIds.length}/${CONFIG.FANTASY_MAX_SQUAD_SIZE} spelers</span>
           </div>

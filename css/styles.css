@@ -2790,6 +2790,17 @@ body.is-busy .player-chip {
 .fantasy-meta-sep { opacity: 0.55; }
 .fantasy-live-pts { font-weight: 600; color: var(--rg-green); }
 .fantasy-absent { font-weight: 400; }
+
+.fantasy-wait-box {
+  padding: 14px;
+  border: 1px dashed var(--rg-line);
+  border-radius: 10px;
+  background: var(--rg-bg);
+}
+.fantasy-wait-title { font-weight: 700; font-size: 14px; margin-bottom: 4px; }
+.fantasy-wait-desc { font-size: 12.5px; color: var(--rg-muted); margin: 0 0 10px; line-height: 1.4; }
+.fantasy-wait-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.fantasy-wait-actions { display: flex; gap: 8px; margin-top: 12px; }
 .validation-msg { margin-bottom: 8px; text-align: center; font-size: 12px; }
 
 .list-card { padding: 10px 12px; border: 1px solid var(--rg-line); border-radius: 10px; }
@@ -4861,6 +4872,12 @@ details.breakdown-details summary::-webkit-details-marker {
 .casual-confirm-banner {
   border-left: 3px solid var(--rg-gold);
   background: var(--rg-gold-soft);
+  padding: 12px 14px;
+}
+
+.award-reminder-banner {
+  border-left: 3px solid var(--rg-green);
+  background: var(--rg-green-soft);
   padding: 12px 14px;
 }
 
