@@ -38,6 +38,19 @@ html, body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Solid top safe-area bar — matches .top-header green on iOS, Android & notched displays */
+body::before {
+  content: '';
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: env(safe-area-inset-top, 0px);
+  background: var(--rg-green);
+  z-index: 45;
+  pointer-events: none;
+}
+
 h1, h2, h3 {
   margin: 0;
   font-weight: 700;
@@ -123,17 +136,21 @@ svg.icon {
 
 /* Shell */
 .app-shell {
-  max-width: 660px;
-  margin: 0 auto;
+  width: 100%;
   min-height: 100vh;
   padding-bottom: calc(76px + max(0px, calc(env(safe-area-inset-bottom, 0px) - 14px)));
 }
 
-/* Top Header — Clean solid Roland Garros Green + iOS safe-area top */
+/* Top Header — Full-width solid Roland Garros Green + iOS/Android safe areas */
 .top-header {
+  width: 100%;
   background: var(--rg-green);
   color: #fff;
-  padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 12px;
+  padding:
+    calc(12px + env(safe-area-inset-top, 0px))
+    max(16px, env(safe-area-inset-right, 0px))
+    12px
+    max(16px, env(safe-area-inset-left, 0px));
   border-bottom: 3px solid var(--rg-clay);
   position: sticky;
   top: 0;
@@ -141,6 +158,9 @@ svg.icon {
 }
 
 .top-header-row {
+  width: 100%;
+  max-width: 660px;
+  margin: 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -566,7 +586,14 @@ body.has-modal .fab-enkel {
 
 /* Main Content */
 .main-content {
-  padding: 16px 16px 84px;
+  width: 100%;
+  max-width: 660px;
+  margin: 0 auto;
+  padding:
+    16px
+    max(16px, env(safe-area-inset-right, 0px))
+    84px
+    max(16px, env(safe-area-inset-left, 0px));
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -2027,10 +2054,8 @@ body.is-login {
 .budget-box.is-fantasy-theme {
   position: relative;
   overflow: hidden;
-  background:
-    linear-gradient(125deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0) 42%),
-    linear-gradient(135deg, #0D5641 0%, #0F4C3A 55%, #0A382A 100%);
-  border: 1px solid rgba(246, 207, 101, 0.25);
+  background: var(--rg-green);
+  border: 1px solid rgba(246, 207, 101, 0.28);
   box-shadow: 0 4px 14px rgba(10, 56, 42, 0.14);
 }
 
@@ -2597,7 +2622,11 @@ table.rg-table tr:last-child td {
   display: flex;
   justify-content: center;
   z-index: 40;
-  padding-bottom: max(0px, calc(env(safe-area-inset-bottom, 0px) - 14px));
+  padding:
+    0
+    env(safe-area-inset-right, 0px)
+    max(0px, calc(env(safe-area-inset-bottom, 0px) - 14px))
+    env(safe-area-inset-left, 0px);
 }
 
 .bottom-nav-inner {
