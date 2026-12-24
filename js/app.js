@@ -70,6 +70,7 @@ import {
 } from './ui/views.js';
 
 const THEME_STORAGE_KEY = 'tw_theme_mode';
+const HEADER_THEME_COLOR = '#0F4C3A';
 const ZOOM_LOCK_STORAGE_KEY = 'tw_lock_zoom';
 const VIEWPORT_LOCKED = 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover';
 const VIEWPORT_FREE = 'width=device-width, initial-scale=1.0, viewport-fit=cover';
@@ -108,11 +109,22 @@ function loadSavedTheme() {
   }
 }
 
+function syncThemeColorMeta() {
+  if (typeof document === 'undefined' || !document.head) return;
+  const existing = document.querySelectorAll('meta[name="theme-color"]');
+  existing.forEach((el) => el.remove());
+  const meta = document.createElement('meta');
+  meta.setAttribute('name', 'theme-color');
+  meta.setAttribute('content', HEADER_THEME_COLOR);
+  document.head.appendChild(meta);
+}
+
 function applyTheme(mode) {
   const safe = mode === 'light' || mode === 'dark' ? mode : 'system';
   if (typeof document !== 'undefined') {
     if (safe === 'system') document.documentElement.removeAttribute('data-theme');
     else document.documentElement.setAttribute('data-theme', safe);
+    syncThemeColorMeta();
   }
   try {
     localStorage.setItem(THEME_STORAGE_KEY, safe);

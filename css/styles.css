@@ -3,6 +3,7 @@
    Clean typography, hairline borders, solid gravel & RG green
    ============================================================ */
 :root {
+  color-scheme: light;
   --rg-green: #0F4C3A;
   --rg-green-dark: #0A382A;
   --rg-green-soft: #ECF4F1;
@@ -26,28 +27,32 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+html {
+  scroll-padding-top: calc(73px + env(safe-area-inset-top, 0px));
+}
+
 html, body {
   margin: 0;
   padding: 0;
-  background: var(--rg-bg);
+  background: var(--rg-green);
   color: var(--rg-ink);
   font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 14px;
   line-height: 1.5;
   min-height: 100vh;
+  overscroll-behavior-y: none;
   -webkit-font-smoothing: antialiased;
 }
 
-/* Solid top safe-area bar — matches .top-header green on iOS, Android & notched displays */
-body::before {
-  content: '';
+/* Real DOM top safe-area bar — matches .top-header green on iOS, Android & notched displays */
+.top-safe-bar {
   position: fixed;
   top: 0;
   left: 0;
   right: 0;
   height: env(safe-area-inset-top, 0px);
   background: var(--rg-green);
-  z-index: 45;
+  z-index: 62;
   pointer-events: none;
 }
 
@@ -138,10 +143,13 @@ svg.icon {
 .app-shell {
   width: 100%;
   min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--rg-bg);
+  padding-top: calc(65px + env(safe-area-inset-top, 0px));
   padding-bottom: calc(76px + max(0px, calc(env(safe-area-inset-bottom, 0px) - 14px)));
 }
 
-/* Top Header — Full-width solid Roland Garros Green + iOS/Android safe areas */
+/* Top Header — Full-width fixed solid Roland Garros Green + iOS/Android safe areas */
 .top-header {
   width: 100%;
   background: var(--rg-green);
@@ -152,8 +160,10 @@ svg.icon {
     12px
     max(16px, env(safe-area-inset-left, 0px));
   border-bottom: 3px solid var(--rg-clay);
-  position: sticky;
+  position: fixed;
   top: 0;
+  left: 0;
+  right: 0;
   z-index: 30;
 }
 
