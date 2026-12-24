@@ -1058,3 +1058,86 @@ test('Losse enkels: opslaan/verwijderen, blokkeren gastverwijdering, buiten Fant
     CONFIG.SUPABASE_URL = prevUrl;
   }
 });
+
+test('Fantasy aanwezigheidsbonus geeft vaste manager-boost aan aanwezige spelers', () => {
+  const bonus = FANTASY_RULES.ATTENDANCE_BONUS;
+  assert.ok(bonus > 0, 'ATTENDANCE_BONUS moet positief zijn');
+
+  const md = {
+    id: 'md-att',
+    date: '2026-12-23',
+    label: 'Woensdag 23 dec',
+    status: 'completed',
+    attendingPlayerIds: ['maarten', 'bert'],
+  };
+  const matches = [
+    {
+      id: 'm-att-1',
+      matchdayId: 'md-att',
+      roundNumber: 1,
+      courtNumber: 1,
+      teamAIds: ['maarten'],
+      teamBIds: ['bert'],
+      teamARating: 40,
+      teamBRating: 30,
+      scoreA: 6,
+      scoreB: 4,
+      completed: true,
+    },
+  ];
+  const scores = calculateMatchdayPlayerScores('md-att', matches, []);
+
+  // Aanwezige manager krijgt +ATTENDANCE_BONUS bovenop zijn ploegscore (ook al kiest hij zichzelf niet)
+  const presentPick = {
+    matchdayId: 'md-att',
+    managerId: 'bert',
+    pickedPlayerIds: ['maarten', 'joris'],
+    captainId: 'maarten',
+  };
+  const presentScore = calculateManagerMatchdayScore(presentPick, scores, md);
+  assert.equal(presentScore.attendanceBonusPoints, bonus);
+  assert.equal(presentScore.total, 21 * 2 + bonus);
+
+  // Afwezige manager met exact dezelfde ploeg krijgt geen aanwezigheidsbonus
+  const absentPick = {
+    matchdayId: 'md-att',
+    managerId: 'berty',
+    pickedPlayerIds: ['maarten', 'joris'],
+    captainId: 'maarten',
+  };
+  const absentScore = calculateManagerMatchdayScore(absentPick, scores, md);
+  assert.equal(absentScore.attendanceBonusPoints, 0);
+  assert.equal(absentScore.total, 21 * 2);
+
+  // Zonder speeldag-object (backwards compatible) -> 0 bonus
+  assert.equal(calculateManagerMatchdayScore(presentPick, scores).attendanceBonusPoints, 0);
+
+  // Leaderboard telt de aanwezigheidsbonus mee in totalPoints, bestWeek & lastWeekPoints
+  const board = buildFantasyLeaderboard(DEFAULT_PLAYERS, [md], matches, [presentPick, absentPick], []);
+  const bertRow = board.find((r) => r.player.id === 'bert');
+  const bertyRow = board.find((r) => r.player.id === 'berty');
+  assert.equal(bertRow.totalPoints - bertyRow.totalPoints, bonus);
+  assert.equal(bertRow.bestWeek, 21 * 2 + bonus);
+  assert.equal(bertRow.lastWeekPoints, 21 * 2 + bonus);
+
+  // Negatieve week + aanwezigheidsbonus telt gewoon op (geen vermenigvuldigingsprobleem)
+  const negScores = calculateMatchdayPlayerScores('md-att', [], [
+    { id: 'aw-neg', matchdayId: 'md-att', awardKey: 'netband', playerId: 'maarten' },
+  ]);
+  const negPresent = calculateManagerMatchdayScore(
+    { managerId: 'bert', pickedPlayerIds: ['maarten', 'joris'], captainId: 'maarten' },
+    negScores,
+    md
+  );
+  assert.equal(negPresent.attendanceBonusPoints, bonus);
+  assert.equal(negPresent.total, -4 + bonus);
+
+  // Aanwezige speler die geen Fantasy-ploeg indiende krijgt geen automatische Fantasy-week
+  const maartenRow = board.find((r) => r.player.id === 'maarten');
+  assert.equal(maartenRow.weeksPlayed, 0);
+  assert.equal(maartenRow.totalPoints, 0);
+
+  // WhatsApp lotingstekst vermeldt de aanwezigheidsbonus
+  const drawText = formatDrawForWhatsApp(md, matches, PLAYERS_MAP);
+  assert.match(drawText, new RegExp(`\\+${bonus} pt`));
+});

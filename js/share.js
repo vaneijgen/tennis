@@ -1,6 +1,6 @@
 // WhatsApp & Klembord deel-hulpfuncties (PM / PMM groei & gebruiksgemak)
 import { CONFIG } from './config.js';
-import { FUNNY_AWARDS, cleanMatchdayLabel } from './data/defaultData.js';
+import { FANTASY_RULES, FUNNY_AWARDS, cleanMatchdayLabel } from './data/defaultData.js';
 import { formatMatchScore } from './matchScore.js';
 import { getBalanceBadge } from './shuffler.js';
 
@@ -27,7 +27,7 @@ export function formatDrawForWhatsApp(matchday, dayMatches, playersMap) {
 
   lines.push(
     '',
-    '🏆 Vergeet je Fantasy-ploeg en kapitein (2x) niet in te vullen! Durf je jezelf als kapitein aan te duiden voor de Confidence Booster (2,5x bij winst)? 💪'
+    `🏆 Vergeet je Fantasy-ploeg en kapitein (2x) niet in te vullen! Aanwezige managers krijgen +${FANTASY_RULES.ATTENDANCE_BONUS} pt extra · Durf je jezelf als kapitein aan te duiden voor de Confidence Booster (2,5x bij winst)? 💪`
   );
   if (CONFIG.APP_URL) lines.push(CONFIG.APP_URL);
   return lines.join('\n').trim();

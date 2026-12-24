@@ -720,7 +720,9 @@ export function renderFantasyTab(ui) {
   const validation = validateFantasyPick(ui.draftPickedIds, ui.draftCaptainId, playersMap);
 
   const confidenceMultLabel = `${String(FANTASY_RULES.CONFIDENCE_BOOSTER_MULTIPLIER).replace('.', ',')}x`;
+  const attendanceBonus = FANTASY_RULES.ATTENDANCE_BONUS ?? 0;
   const user = getCurrentUser(ui);
+  const isUserPresent = Boolean(user && md.attendingPlayerIds.includes(user.id));
   const hasDraftConfidence = Boolean(
     user && ui.draftCaptainId === user.id && ui.draftPickedIds.includes(user.id)
   );
@@ -774,7 +776,7 @@ export function renderFantasyTab(ui) {
                 .map((fp) => ({
                   fp,
                   manager: playersMap.get(fp.managerId),
-                  score: calculateManagerMatchdayScore(fp, playerScores),
+                  score: calculateManagerMatchdayScore(fp, playerScores, md),
                 }))
                 .sort((a, b) => b.score.total - a.score.total)
                 .map(({ fp, manager, score }) => `
@@ -795,6 +797,9 @@ export function renderFantasyTab(ui) {
                       ${score.confidenceBoosterPoints > 0 ? `
                         <span class="tag tag-gold">💪 Confidence +${score.confidenceBoosterPoints}</span>
                       ` : ''}
+                      ${score.attendanceBonusPoints > 0 ? `
+                        <span class="tag tag-green">📍 Aanwezig +${score.attendanceBonusPoints}</span>
+                      ` : ''}
                     </div>
                     <details class="breakdown-details">
                       <summary>Bekijk puntendetails</summary>
@@ -808,6 +813,9 @@ export function renderFantasyTab(ui) {
                         }).join('')}
                         ${score.confidenceBoosterPoints > 0 ? `
                           <div><strong>💪 Confidence Booster:</strong> +${score.confidenceBoosterPoints} pt (${confidenceMultLabel} bij winst als kapitein)</div>
+                        ` : ''}
+                        ${score.attendanceBonusPoints > 0 ? `
+                          <div><strong>📍 Aanwezigheidsbonus:</strong> +${score.attendanceBonusPoints} pt (zelf aanwezig op de speeldag)</div>
                         ` : ''}
                       </div>
                     </details>
@@ -850,40 +858,52 @@ export function renderFantasyTab(ui) {
       !picked && (p.points > remaining || ui.draftPickedIds.length >= CONFIG.FANTASY_MAX_SQUAD_SIZE);
     const livePts = playerScores.get(p.id)?.total;
     const form = scout.metricsById.get(p.id);
+    const metaParts = [];
+    if (form?.sampleWeeks > 0) {
+      metaParts.push(`<span>gem. ${String(form.avgForm).replace('.', ',')} pt</span>`);
+    }
+    if (livePts !== undefined) {
+      metaParts.push(`<span class="fantasy-live-pts">nu ${livePts} pt</span>`);
+    }
+    if (!attending) {
+      metaParts.push(`<span class="fantasy-absent">afwezig</span>`);
+    }
 
     return `
       <div class="fantasy-row ${picked ? 'picked' : ''} ${tooExpensive && !closed ? 'too-expensive' : ''}">
         <button type="button" class="fantasy-row-left" data-toggle-fantasy-player="${escapeHtml(p.id)}" ${closed ? 'disabled' : ''}>
-          <span class="avatar" style="background:${safeHexColor(p.avatarColor)}" aria-hidden="true">${initials(p.name)}</span>
-          <div>
+          <span class="avatar avatar-sm" style="background:${safeHexColor(p.avatarColor)}" aria-hidden="true">${initials(p.name)}</span>
+          <div class="fantasy-row-text">
             <div class="fantasy-player-name">
               ${escapeHtml(p.name)}
-              ${!attending ? `<span class="muted fantasy-absent">(niet aanwezig)</span>` : ''}
+              ${p.isReplacement ? `<span class="fantasy-guest-tag">Gast</span>` : ''}
             </div>
-            <div class="fantasy-meta">
-              <span class="tag tag-clay">${p.points} ptn</span>
-              ${p.isReplacement ? `<span class="tag tag-neutral">Gast</span>` : ''}
-              ${form?.sampleWeeks > 0 ? `<span class="muted text-xxs">gem. ${form.avgForm} pt</span>` : ''}
-              ${livePts !== undefined ? `<span class="tag tag-green">${livePts} pt</span>` : ''}
-            </div>
+            ${metaParts.length > 0 ? `<div class="fantasy-meta">${metaParts.join('<span class="fantasy-meta-sep" aria-hidden="true">·</span>')}</div>` : ''}
           </div>
         </button>
 
-        ${picked ? `
-          <button
-            type="button"
-            class="captain-btn ${isCap ? 'active' : ''}"
-            data-set-captain="${escapeHtml(p.id)}"
-            aria-label="Maak ${escapeHtml(p.name)} Kapitein"
-            aria-pressed="${isCap}"
-            title="Kapitein (2x punten)"
-            ${closed ? 'disabled' : ''}
-          >C</button>
-        ` : `
-          <button type="button" class="btn btn-outline btn-sm" data-toggle-fantasy-player="${escapeHtml(p.id)}" ${closed || tooExpensive ? 'disabled' : ''}>
-            Kies
-          </button>
-        `}
+        <div class="fantasy-row-right">
+          <span class="fantasy-price">${p.points}</span>
+          ${picked ? `
+            <button
+              type="button"
+              class="captain-btn ${isCap ? 'active' : ''}"
+              data-set-captain="${escapeHtml(p.id)}"
+              aria-label="Maak ${escapeHtml(p.name)} Kapitein"
+              aria-pressed="${isCap}"
+              title="Kapitein (2x punten)"
+              ${closed ? 'disabled' : ''}
+            >C</button>
+          ` : `
+            <button
+              type="button"
+              class="fantasy-add-btn"
+              data-toggle-fantasy-player="${escapeHtml(p.id)}"
+              aria-label="Kies ${escapeHtml(p.name)}"
+              ${closed || tooExpensive ? 'disabled' : ''}
+            >+</button>
+          `}
+        </div>
       </div>
     `;
   };
@@ -903,19 +923,16 @@ export function renderFantasyTab(ui) {
     >
       ${renderMatchdayControl(ui, md, { showToolbar: false })}
 
-      <section class="card">
-        <div class="card-header">
-          <div>
-            <div class="section-label">Tussenstop Fantasy</div>
-            <h2 class="card-title">
-              Jouw Fantasy Ploeg
-              ${hasSavedMyPick
-                ? hasUnsavedChanges && !closed
-                  ? `<span class="tag tag-gold tag-inline">Niet opgeslagen</span>`
-                  : `<span class="tag tag-green tag-inline">Opgeslagen ✓</span>`
-                : ''}
-            </h2>
-          </div>
+      <section class="card fantasy-squad-card">
+        <div class="card-header fantasy-card-header">
+          <h2 class="card-title">
+            Jouw Fantasy Ploeg
+            ${hasSavedMyPick
+              ? hasUnsavedChanges && !closed
+                ? `<span class="tag tag-gold tag-inline">Niet opgeslagen</span>`
+                : `<span class="tag tag-green tag-inline">Opgeslagen ✓</span>`
+              : ''}
+          </h2>
           <span class="tag ${closed ? 'tag-clay' : 'tag-green'}">
             ${escapeHtml(deadlineText)}
           </span>
@@ -925,30 +942,38 @@ export function renderFantasyTab(ui) {
           <div class="budget-top">
             <div>
               <div class="budget-label">Budget</div>
-              <div class="budget-num">${totalCost} / ${CONFIG.FANTASY_BUDGET} ptn</div>
+              <div class="budget-num">${totalCost}<span class="budget-denom"> / ${CONFIG.FANTASY_BUDGET}</span></div>
             </div>
             <div class="text-right">
-              <div class="budget-label">Spelers (min 2, max ${CONFIG.FANTASY_MAX_SQUAD_SIZE})</div>
-              <div class="budget-num">${ui.draftPickedIds.length} / ${CONFIG.FANTASY_MAX_SQUAD_SIZE}</div>
+              <div class="budget-label">Spelers (2–${CONFIG.FANTASY_MAX_SQUAD_SIZE})</div>
+              <div class="budget-num">${ui.draftPickedIds.length}<span class="budget-denom"> / ${CONFIG.FANTASY_MAX_SQUAD_SIZE}</span></div>
             </div>
           </div>
           <div class="budget-bar-bg">
             <div class="budget-bar-fill ${totalCost > CONFIG.FANTASY_BUDGET ? 'over' : ''}" style="width:${pct}%"></div>
           </div>
-          <div class="budget-note">
-            ${remaining >= 0
-              ? `Nog ${remaining} ptn over · Tik op C voor je kapitein (2x punten)`
-              : `Je zit ${Math.abs(remaining)} ptn boven het budget`}
+          <div class="budget-footer">
+            <span class="budget-note">
+              ${remaining >= 0
+                ? `Nog ${remaining} ptn over · tik op C (2x)`
+                : `${Math.abs(remaining)} ptn boven budget`}
+            </span>
+            ${hasDraftConfidence || (attendanceBonus > 0 && (isUserPresent || !closed)) ? `
+              <div class="budget-bonuses">
+                ${hasDraftConfidence ? `<span class="budget-bonus-chip is-gold">💪 Zelf C · ${confidenceMultLabel}</span>` : ''}
+                ${attendanceBonus > 0 ? (isUserPresent
+                  ? `<span class="budget-bonus-chip is-mint">📍 Aanwezig · +${attendanceBonus} pt</span>`
+                  : !closed
+                    ? `<span class="budget-bonus-chip is-subtle">📍 Speel mee · +${attendanceBonus} pt</span>`
+                    : '') : ''}
+              </div>
+            ` : ''}
           </div>
-          ${hasDraftConfidence ? `
-            <div class="confidence-note">
-              💪 Confidence Booster actief: ${confidenceMultLabel} op je eigen score als je wint!
-            </div>
-          ` : ''}
           <details class="rules-details">
-            <summary>Puntentelling bekijken</summary>
+            <summary>Puntentelling</summary>
             <div class="rules-mini-grid">
               <span>Gespeeld</span><strong>+${FANTASY_RULES.PLAYED}</strong>
+              <span>Aanwezig (manager)</span><strong>+${attendanceBonus}</strong>
               <span>Winst / Gelijk</span><strong>+${FANTASY_RULES.WIN} / +${FANTASY_RULES.DRAW}</strong>
               <span>Per set / game</span><strong>+${FANTASY_RULES.PER_SET_WON} / +${FANTASY_RULES.PER_GAME_WON}</strong>
               <span>Bagel / Reuzendoder</span><strong>+${FANTASY_RULES.BAGEL_BONUS} / +${FANTASY_RULES.GIANT_KILLER_BONUS}</strong>
@@ -958,18 +983,42 @@ export function renderFantasyTab(ui) {
           </details>
         </div>
 
-        ${scout.goldenTip ? `
-          <div class="scout-tip-box" role="note">
-            <span aria-hidden="true" class="scout-emoji">💡</span>
-            <div>
-              <div class="scout-title">Gouden Vorm-Tip: ${escapeHtml(scout.goldenTip.player.name)}</div>
-              <div class="muted text-xs">
-                Gem. <strong>${scout.goldenTip.avgForm} pt</strong> (${scout.goldenTip.sampleWeeks} wk) voor <strong>${scout.goldenTip.player.points} ptn</strong> · Waarde-index <strong>${scout.goldenTip.valueIndex}</strong>
+        ${scout.goldenTip ? (() => {
+          const tip = scout.goldenTip;
+          const tipPicked = ui.draftPickedIds.includes(tip.player.id);
+          const tipTooExpensive =
+            !tipPicked &&
+            (tip.player.points > remaining || ui.draftPickedIds.length >= CONFIG.FANTASY_MAX_SQUAD_SIZE);
+          const avgLabel = String(tip.avgForm).replace('.', ',');
+          const weeksLabel = tip.sampleWeeks === 1 ? '1 wk' : `${tip.sampleWeeks} wkn`;
+          return `
+            <div class="scout-tip-box" role="note">
+              <span aria-hidden="true" class="scout-emoji">💡</span>
+              <div class="scout-content">
+                <div class="scout-title">Gouden Tip · ${escapeHtml(tip.player.shortName)}</div>
+                <div class="scout-reason">
+                  <strong>${avgLabel} pt/wk</strong> voor <strong>${tip.player.points} ptn</strong> · beste prijs-kwaliteit (${weeksLabel})
+                </div>
               </div>
+              ${tipPicked ? `
+                <span class="tag tag-green scout-action-tag" aria-label="Gekozen">✓</span>
+              ` : !closed ? `
+                <button
+                  type="button"
+                  class="btn btn-outline btn-sm scout-pick-btn"
+                  data-toggle-fantasy-player="${escapeHtml(tip.player.id)}"
+                  aria-label="Kies Gouden Tip ${escapeHtml(tip.player.name)}"
+                  ${tipTooExpensive ? 'disabled' : ''}
+                >Kies</button>
+              ` : ''}
             </div>
-          </div>
-        ` : ''}
+          `;
+        })() : ''}
 
+        <div class="fantasy-list-head" aria-hidden="true">
+          <span>${attendingPlayersList.length > 0 ? `Aanwezig (${attendingPlayersList.length})` : 'Spelers'}</span>
+          <span>Prijs</span>
+        </div>
         <div class="fantasy-list">
           ${(attendingPlayersList.length > 0 ? attendingPlayersList : nonAttendingPlayersList).map(renderFantasyPlayerRow).join('')}
         </div>
@@ -1011,7 +1060,9 @@ export function renderFantasyTab(ui) {
                 ? 'Wijzigingen nog niet opgeslagen'
                 : hasDraftConfidence
                   ? `💪 ${confidenceMultLabel} Confidence actief (bij winst)`
-                  : 'Klaar om op te slaan'}
+                  : isUserPresent && attendanceBonus > 0
+                    ? `📍 +${attendanceBonus} pt aanwezigheidsbonus actief`
+                    : 'Klaar om op te slaan'}
           </div>
         </div>
         <button type="button" class="btn btn-clay btn-sm fantasy-sticky-save" id="btn-save-fantasy" ${!validation.valid ? 'disabled' : ''}>
@@ -1080,8 +1131,8 @@ function renderTennisStandCard(ui) {
               <th>Speler</th>
               <th class="text-center">W-G-V</th>
               <th class="text-center">Sets</th>
+              <th class="text-right">Games</th>
               <th class="text-right">Win%</th>
-              <th class="text-right">Saldo</th>
             </tr>
           </thead>
           <tbody>
@@ -1100,8 +1151,8 @@ function renderTennisStandCard(ui) {
                 </td>
                 <td class="text-center">${st.wins}-${st.draws}-${st.losses}</td>
                 <td class="text-center muted">${st.setsWon}-${st.setsLost}</td>
-                <td class="text-right cell-win">${st.winPct}%</td>
                 <td class="text-right muted">${st.gameDiff > 0 ? `+${st.gameDiff}` : st.gameDiff}</td>
+                <td class="text-right cell-win">${st.winPct}%</td>
               </tr>
             `).join('')}
           </tbody>

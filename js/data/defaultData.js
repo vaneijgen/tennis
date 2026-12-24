@@ -186,6 +186,7 @@ export const FANTASY_RULES = {
   GIANT_KILLER_BONUS: 8, // winnen tegen duo met >= 10 ptn hogere rating
   GIANT_KILLER_THRESHOLD: 10,
   CONFIDENCE_BOOSTER_MULTIPLIER: 2.5, // kapitein-multiplier als je jezelf kiest én wint (i.p.v. 2x)
+  ATTENDANCE_BONUS: 5, // extra manager-punten als je zelf aanwezig bent op de speeldag
 };
 
 export function formatLocalISO(date = new Date()) {

@@ -216,8 +216,15 @@ export function calculateMatchdayPlayerScores(matchdayId, matches, awards) {
   return scores;
 }
 
-export function calculateManagerMatchdayScore(pick, playerScoresMap) {
-  if (!pick) return { total: 0, playerDetails: [], confidenceBoosterPoints: 0 };
+export function calculateManagerMatchdayScore(pick, playerScoresMap, matchday = null) {
+  if (!pick) {
+    return {
+      total: 0,
+      playerDetails: [],
+      confidenceBoosterPoints: 0,
+      attendanceBonusPoints: 0,
+    };
+  }
 
   const uniquePickedIds = [...new Set(pick.pickedPlayerIds || [])];
   let total = 0;
@@ -254,7 +261,16 @@ export function calculateManagerMatchdayScore(pick, playerScoresMap) {
     : 0;
   total += confidenceBoosterPoints;
 
-  return { total, playerDetails, confidenceBoosterPoints };
+  // Aanwezigheidsbonus: vaste kleine boost voor managers die zelf aanwezig zijn op de speeldag
+  const isManagerPresent = Boolean(
+    pick.managerId && matchday?.attendingPlayerIds?.includes(pick.managerId)
+  );
+  const attendanceBonusPoints = isManagerPresent
+    ? FANTASY_RULES.ATTENDANCE_BONUS ?? 0
+    : 0;
+  total += attendanceBonusPoints;
+
+  return { total, playerDetails, confidenceBoosterPoints, attendanceBonusPoints };
 }
 
 export function buildFantasyLeaderboard(players, matchdays, matches, fantasyPicks, awards) {
@@ -285,7 +301,7 @@ export function buildFantasyLeaderboard(players, matchdays, matches, fantasyPick
     for (const pick of dayPicks) {
       const row = managerTotals.get(pick.managerId);
       if (!row) continue;
-      const res = calculateManagerMatchdayScore(pick, playerScores);
+      const res = calculateManagerMatchdayScore(pick, playerScores, md);
       row.totalPoints += res.total;
       row.bestWeek = row.weeksPlayed === 0 ? res.total : Math.max(row.bestWeek, res.total);
       row.weeksPlayed += 1;

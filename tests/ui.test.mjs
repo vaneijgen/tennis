@@ -299,6 +299,8 @@ test('Alle views escapen vijandige speler-/datum-/award-invoer (XSS & attribute 
   assert.match(compTennisHtml, /<div class="section-label">On the court<\/div>/);
   assert.equal(compTennisHtml.includes('Op het gravel'), false);
   assert.match(compTennisHtml, /Dubbel Klassement/);
+  assert.match(compTennisHtml, /<th class="text-right">Games<\/th>\s*<th class="text-right">Win%<\/th>/);
+  assert.equal(compTennisHtml.includes('>Saldo<'), false);
   // Guest 'Bert' only played a singles match in makeHostileUi(), so hidden from Dubbel Klassement
   assert.equal(compTennisHtml.includes('Bert'), false);
   assert.equal(compTennisHtml.includes('Fantasy Klassement'), false);
@@ -824,4 +826,36 @@ test('Losse enkel tussen vaste spelers toont bevestigingsverzoek aan tegenstande
   assert.match(opponentNotifs, /data-confirm-casual="cm-pend"/);
   assert.match(opponentNotifs, /data-edit-casual="cm-pend"/);
   assert.match(opponentHome, /data-confirm-casual="cm-pend"/);
+});
+
+test('Fantasy UI toont aanwezigheidsbonus en duidelijke Gouden Tip (zonder jargon)', () => {
+  const ui = makeHostileUi();
+
+  // Aanwezige gebruiker op Ploeg-tab ziet actieve bonus-chip + regel in puntentelling
+  const presentPloeg = renderFantasyTab({ ...ui, fantasySubTab: 'ploeg' });
+  assert.match(presentPloeg, /📍 Aanwezig · \+5 pt/);
+  assert.match(presentPloeg, /<span>Aanwezig \(manager\)<\/span><strong>\+5<\/strong>/);
+
+  // Gouden Tip legt duidelijk in gewone taal uit waarom je die speler kiest (geen "Waarde-index" jargon)
+  assert.match(presentPloeg, /Gouden Tip · /);
+  assert.match(presentPloeg, /beste prijs-kwaliteit/);
+  assert.equal(presentPloeg.includes('Waarde-index'), false);
+
+  // Afwezige gebruiker op open speeldag ziet subtiele nudge-chip om mee te spelen
+  const absentUi = {
+    ...ui,
+    fantasySubTab: 'ploeg',
+    state: {
+      ...ui.state,
+      matchdays: [{ ...ui.state.matchdays[0], date: '2099-12-23', status: 'open', attendingPlayerIds: ['safe-1'] }],
+      matches: [],
+    },
+  };
+  const absentPloeg = renderFantasyTab(absentUi);
+  assert.match(absentPloeg, /📍 Speel mee · \+5 pt/);
+
+  // Punten-tab toont chip + breakdown regel voor aanwezige manager
+  const ploegenHtml = renderFantasyTab({ ...ui, fantasySubTab: 'ploegen' });
+  assert.match(ploegenHtml, /📍 Aanwezig \+5/);
+  assert.match(ploegenHtml, /<strong>📍 Aanwezigheidsbonus:<\/strong> \+5 pt/);
 });

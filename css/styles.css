@@ -2011,30 +2011,42 @@ body.is-login {
 /* ============================================================
    FANTASY VIEW
    ============================================================ */
+.fantasy-card-header {
+  align-items: center;
+  margin-bottom: 10px;
+}
+
 .budget-box {
   background: var(--rg-green);
   color: #fff;
   border-radius: 10px;
-  padding: 14px 16px;
-  margin-bottom: 14px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
 }
 
 .budget-top {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
-  margin-bottom: 8px;
+  margin-bottom: 7px;
 }
 
 .budget-num {
   font-family: 'Barlow Condensed', sans-serif;
-  font-size: 26px;
+  font-size: 24px;
   font-weight: 700;
+  line-height: 1.05;
   color: #F6CF65;
 }
 
+.budget-denom {
+  font-size: 16px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.72);
+}
+
 .budget-bar-bg {
-  height: 6px;
+  height: 5px;
   background: rgba(255, 255, 255, 0.18);
   border-radius: 99px;
   overflow: hidden;
@@ -2051,48 +2063,164 @@ body.is-login {
   background: #FF6B6B;
 }
 
+.budget-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  margin-top: 8px;
+}
+
+.budget-bonuses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.budget-bonus-chip {
+  display: inline-flex;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  color: rgba(255, 255, 255, 0.92);
+  white-space: nowrap;
+}
+
+.budget-bonus-chip.is-gold {
+  background: rgba(253, 230, 138, 0.18);
+  color: #FDE68A;
+}
+
+.budget-bonus-chip.is-mint {
+  background: rgba(167, 243, 208, 0.18);
+  color: #A7F3D0;
+}
+
+.budget-bonus-chip.is-subtle {
+  background: rgba(255, 255, 255, 0.12);
+  color: rgba(255, 255, 255, 0.88);
+  font-weight: 500;
+}
+
+.fantasy-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 10px 6px;
+  padding-right: 54px;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--rg-muted);
+}
+
 .fantasy-list {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  border: 1px solid var(--rg-line);
+  border-radius: 10px;
+  overflow: hidden;
+  background: #fff;
 }
 
 .fantasy-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 9px 11px;
-  border-radius: 10px;
-  border: 1px solid var(--rg-line);
-  background: #fff;
+  gap: 8px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--rg-line);
+  background: transparent;
+  transition: background 0.12s;
+}
+
+.fantasy-row:last-child {
+  border-bottom: none;
 }
 
 .fantasy-row.picked {
-  border-color: var(--rg-green);
   background: var(--rg-green-soft);
 }
 
 .fantasy-row.too-expensive {
-  opacity: 0.58;
+  opacity: 0.48;
 }
 
 .fantasy-row-left {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
   flex: 1;
+  min-width: 0;
   text-align: left;
 }
 
-.captain-btn {
-  width: 38px;
-  height: 38px;
+.fantasy-row-text {
+  min-width: 0;
+}
+
+.fantasy-row-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.fantasy-price {
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--rg-muted);
+  min-width: 24px;
+  text-align: right;
+}
+
+.fantasy-row.picked .fantasy-price {
+  color: var(--rg-green);
+}
+
+.fantasy-add-btn {
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
   border: 1.5px solid var(--rg-line);
+  background: transparent;
+  color: var(--rg-ink);
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: border-color 0.12s, color 0.12s, background 0.12s;
+}
+
+.fantasy-add-btn:hover:not(:disabled) {
+  border-color: var(--rg-green);
+  color: var(--rg-green);
+  background: var(--rg-green-soft);
+}
+
+.fantasy-add-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.captain-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(15, 76, 58, 0.3);
+  background: #fff;
   font-weight: 800;
   font-size: 12px;
-  color: var(--rg-muted);
+  color: var(--rg-green);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2623,16 +2751,45 @@ body.is-busy .player-chip {
 .tag-mini { font-size: 10px; padding: 1px 6px; }
 .tag-tiny { font-size: 10px; }
 
-.budget-label { font-size: 11px; opacity: 0.85; text-transform: uppercase; letter-spacing: 0.06em; }
-.budget-note { font-size: 12px; margin-top: 6px; opacity: 0.92; }
-.confidence-note { font-size: 12px; margin-top: 4px; font-weight: 600; color: #FDE68A; }
+.budget-label { font-size: 10.5px; opacity: 0.78; text-transform: uppercase; letter-spacing: 0.06em; }
+.budget-note { font-size: 12px; opacity: 0.9; }
 
-.scout-emoji { font-size: 18px; }
-.scout-title { font-weight: 700; font-size: 12.5px; }
+.scout-emoji { font-size: 16px; line-height: 1.25; flex-shrink: 0; }
+.scout-content { flex: 1; min-width: 0; }
+.scout-title { font-weight: 700; font-size: 12.5px; line-height: 1.25; }
+.scout-reason { font-size: 11.5px; line-height: 1.3; color: var(--rg-muted); margin-top: 1px; }
+.scout-pick-btn { padding: 4px 10px; font-size: 11.5px; flex-shrink: 0; }
+.scout-action-tag { flex-shrink: 0; }
 
-.fantasy-player-name { font-weight: 600; font-size: 13.5px; }
-.fantasy-absent { font-weight: 400; font-size: 11px; }
-.fantasy-meta { display: flex; gap: 6px; align-items: center; margin-top: 2px; flex-wrap: wrap; }
+.fantasy-player-name {
+  font-weight: 600;
+  font-size: 13.5px;
+  line-height: 1.25;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fantasy-guest-tag {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--rg-muted);
+}
+.fantasy-meta {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  margin-top: 1px;
+  font-size: 11.5px;
+  color: var(--rg-muted);
+}
+.fantasy-meta-sep { opacity: 0.55; }
+.fantasy-live-pts { font-weight: 600; color: var(--rg-green); }
+.fantasy-absent { font-weight: 400; }
 .validation-msg { margin-bottom: 8px; text-align: center; font-size: 12px; }
 
 .list-card { padding: 10px 12px; border: 1px solid var(--rg-line); border-radius: 10px; }
@@ -2708,7 +2865,7 @@ body.is-busy .player-chip {
   :root:not([data-theme="light"]) .btn-outline,
   :root:not([data-theme="light"]) .player-tile,
   :root:not([data-theme="light"]) .player-chip,
-  :root:not([data-theme="light"]) .fantasy-row,
+  :root:not([data-theme="light"]) .fantasy-list,
   :root:not([data-theme="light"]) .bottom-nav,
   :root:not([data-theme="light"]) .modal,
   :root:not([data-theme="light"]) .form-field input,
@@ -2716,6 +2873,22 @@ body.is-busy .player-chip {
   :root:not([data-theme="light"]) .set-editor-row.active {
     background: var(--rg-surface);
     color: var(--rg-ink);
+  }
+  :root:not([data-theme="light"]) .fantasy-row {
+    background: transparent;
+    color: var(--rg-ink);
+  }
+  :root:not([data-theme="light"]) .fantasy-row.picked {
+    background: var(--rg-green-soft);
+  }
+  :root:not([data-theme="light"]) .fantasy-row.picked .fantasy-price,
+  :root:not([data-theme="light"]) .fantasy-live-pts {
+    color: #7ED4B7;
+  }
+  :root:not([data-theme="light"]) .captain-btn:not(.active) {
+    background: var(--rg-surface);
+    border-color: rgba(126, 212, 183, 0.4);
+    color: #7ED4B7;
   }
 
   :root:not([data-theme="light"]) .btn-outline:hover:not(:disabled),
@@ -2765,7 +2938,7 @@ body.is-busy .player-chip {
 :root[data-theme="dark"] .btn-outline,
 :root[data-theme="dark"] .player-tile,
 :root[data-theme="dark"] .player-chip,
-:root[data-theme="dark"] .fantasy-row,
+:root[data-theme="dark"] .fantasy-list,
 :root[data-theme="dark"] .bottom-nav,
 :root[data-theme="dark"] .modal,
 :root[data-theme="dark"] .form-field input,
@@ -2773,6 +2946,22 @@ body.is-busy .player-chip {
 :root[data-theme="dark"] .set-editor-row.active {
   background: var(--rg-surface);
   color: var(--rg-ink);
+}
+:root[data-theme="dark"] .fantasy-row {
+  background: transparent;
+  color: var(--rg-ink);
+}
+:root[data-theme="dark"] .fantasy-row.picked {
+  background: var(--rg-green-soft);
+}
+:root[data-theme="dark"] .fantasy-row.picked .fantasy-price,
+:root[data-theme="dark"] .fantasy-live-pts {
+  color: #7ED4B7;
+}
+:root[data-theme="dark"] .captain-btn:not(.active) {
+  background: var(--rg-surface);
+  border-color: rgba(126, 212, 183, 0.4);
+  color: #7ED4B7;
 }
 
 :root[data-theme="dark"] .btn-outline:hover:not(:disabled),
@@ -2832,10 +3021,10 @@ body.is-busy .player-chip {
 
 .scout-tip-box {
   display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 10px 12px;
-  margin-bottom: 12px;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 11px;
+  margin-bottom: 10px;
   border-radius: 10px;
   background: var(--rg-gold-soft);
   border: 1px solid #EBD08A;
@@ -2843,10 +3032,10 @@ body.is-busy .player-chip {
 }
 
 details.rules-details {
-  margin-top: 10px;
-  padding-top: 8px;
-  border-top: 1px solid rgba(255, 255, 255, 0.18);
-  font-size: 12px;
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: 11.5px;
 }
 
 details.rules-details summary {
