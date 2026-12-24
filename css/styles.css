@@ -2245,73 +2245,245 @@ body.is-login {
   .fantasy-squad-card.is-saved-pulse { animation: none; }
 }
 
-/* Gold / Silver / Bronze podium cards on Fantasy -> Punten */
-.fantasy-podium-card.is-rank-1 {
-  border-left: 3.5px solid #D99B16;
-  background: linear-gradient(90deg, rgba(217, 155, 22, 0.1) 0%, transparent 65%);
-}
-
-.fantasy-podium-card.is-rank-2 {
-  border-left: 3.5px solid #94A3B8;
-  background: linear-gradient(90deg, rgba(148, 163, 184, 0.1) 0%, transparent 65%);
-}
-
-.fantasy-podium-card.is-rank-3 {
-  border-left: 3.5px solid #C2542D;
-  background: linear-gradient(90deg, rgba(194, 84, 45, 0.09) 0%, transparent 65%);
-}
-
-.fantasy-podium-manager {
-  display: inline-flex;
-  align-items: center;
+/* Podium Stage (2nd – 1st – 3rd) + Minimalistic List on Fantasy -> Punten */
+.fantasy-podium-stage {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
   gap: 8px;
+  padding: 12px 6px 0;
+  margin-bottom: 14px;
+}
+
+.fantasy-podium-stage.is-single {
+  grid-template-columns: minmax(0, 140px);
+  justify-content: center;
+}
+
+.fantasy-podium-stage.is-duo {
+  grid-template-columns: repeat(2, minmax(0, 140px));
+  justify-content: center;
+}
+
+.fantasy-podium-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   min-width: 0;
 }
 
-.fantasy-podium-medal {
-  font-size: 16px;
-  line-height: 1;
-  width: 20px;
-  text-align: center;
+.fantasy-podium-top {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 6px;
+  min-width: 0;
+  width: 100%;
 }
 
-.fantasy-podium-rank {
+.fantasy-podium-medal {
+  font-size: 18px;
+  line-height: 1;
+}
+
+.fantasy-podium-avatar-1 {
+  width: 44px;
+  height: 44px;
+  font-size: 14px;
+  box-shadow: 0 0 0 2.5px var(--rg-gold), 0 4px 10px rgba(217, 155, 22, 0.3);
+}
+
+.fantasy-podium-name {
   font-size: 12px;
   font-weight: 700;
-  color: var(--rg-muted);
-  width: 20px;
-  text-align: center;
-}
-
-.fantasy-podium-squad {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  align-items: center;
-}
-
-.fantasy-squad-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-size: 11.5px;
-  background: var(--rg-bg);
-  border: 1px solid var(--rg-line);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--rg-ink);
 }
 
-.fantasy-squad-pill.is-captain {
-  background: var(--rg-gold-soft);
-  border-color: rgba(217, 155, 22, 0.55);
+.fantasy-podium-pts {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--rg-green);
 }
 
-.fantasy-squad-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
+.fantasy-podium-step {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 22px;
+  font-weight: 800;
+  border-radius: 10px 10px 0 0;
+  border: 1px solid var(--rg-line);
+  border-bottom: none;
+}
+
+.fantasy-podium-col.is-rank-1 .fantasy-podium-step {
+  height: 64px;
+  background: var(--rg-gold-soft);
+  border-color: rgba(217, 155, 22, 0.55);
+  color: #8A5E00;
+}
+
+.fantasy-podium-col.is-rank-2 .fantasy-podium-step {
+  height: 44px;
+  background: #F1F5F9;
+  border-color: #CBD5E1;
+  color: #475569;
+}
+
+.fantasy-podium-col.is-rank-3 .fantasy-podium-step {
+  height: 30px;
+  background: var(--rg-clay-soft);
+  border-color: rgba(194, 84, 45, 0.45);
+  color: var(--rg-clay-dark);
+}
+
+.fantasy-results-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--rg-line);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--rg-surface);
+}
+
+.fantasy-result-row {
+  border-bottom: 1px solid var(--rg-line);
+}
+
+.fantasy-result-row:last-child {
+  border-bottom: none;
+}
+
+.fantasy-result-summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 12px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.fantasy-result-summary::-webkit-details-marker {
+  display: none;
+}
+
+.fantasy-result-rank {
+  width: 22px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--rg-muted);
   flex-shrink: 0;
+}
+
+.fantasy-result-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fantasy-result-score {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--rg-green);
+  flex-shrink: 0;
+}
+
+.fantasy-result-unit {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--rg-muted);
+}
+
+.fantasy-result-chevron {
+  display: inline-flex;
+  color: var(--rg-muted);
+  transition: transform 0.16s ease;
+  flex-shrink: 0;
+}
+
+.fantasy-result-chevron svg.icon {
+  width: 15px;
+  height: 15px;
+}
+
+.fantasy-result-row[open] .fantasy-result-chevron {
+  transform: rotate(180deg);
+}
+
+.fantasy-bd-list {
+  padding: 4px 12px 10px 12px;
+  background: var(--rg-bg);
+  border-top: 1px solid var(--rg-line);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fantasy-bd-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 5px;
+}
+
+.fantasy-bd-row + .fantasy-bd-row {
+  border-top: 1px dashed var(--rg-line);
+}
+
+.fantasy-bd-main {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.fantasy-bd-sub {
+  font-size: 11px;
+  color: var(--rg-muted);
+  line-height: 1.3;
+}
+
+.fantasy-bd-total {
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--rg-ink);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.fantasy-bd-row.is-bonus .fantasy-bd-total {
+  color: var(--rg-green);
+}
+
+.fantasy-bd-row.is-grand-total {
+  border-top: 1px solid var(--rg-line);
+  padding-top: 6px;
+  font-size: 12.5px;
+}
+
+.fantasy-bd-row.is-grand-total .fantasy-bd-total {
+  color: var(--rg-green);
 }
 
 .btn-gold {
@@ -3197,6 +3369,17 @@ body.is-busy .player-chip {
   :root:not([data-theme="light"]) .fantasy-lineup-strip {
     background: rgba(255, 255, 255, 0.03);
   }
+  :root:not([data-theme="light"]) .fantasy-podium-pts,
+  :root:not([data-theme="light"]) .fantasy-result-score,
+  :root:not([data-theme="light"]) .fantasy-bd-row.is-bonus .fantasy-bd-total,
+  :root:not([data-theme="light"]) .fantasy-bd-row.is-grand-total .fantasy-bd-total { color: #7ED4B7; }
+  :root:not([data-theme="light"]) .fantasy-podium-col.is-rank-1 .fantasy-podium-step { color: #F7D469; }
+  :root:not([data-theme="light"]) .fantasy-podium-col.is-rank-2 .fantasy-podium-step {
+    background: rgba(148, 163, 184, 0.16);
+    border-color: rgba(148, 163, 184, 0.35);
+    color: #CBD5E1;
+  }
+  :root:not([data-theme="light"]) .fantasy-podium-col.is-rank-3 .fantasy-podium-step { color: #F29A7C; }
   :root:not([data-theme="light"]) .modal-delete-link { color: #FF8F88; }
   :root:not([data-theme="light"]) .award-option-card.is-selected { border-color: #E07A54; }
   :root:not([data-theme="light"]) .cal-jump-chip:hover,
@@ -3277,6 +3460,17 @@ body.is-busy .player-chip {
 :root[data-theme="dark"] .fantasy-lineup-strip {
   background: rgba(255, 255, 255, 0.03);
 }
+:root[data-theme="dark"] .fantasy-podium-pts,
+:root[data-theme="dark"] .fantasy-result-score,
+:root[data-theme="dark"] .fantasy-bd-row.is-bonus .fantasy-bd-total,
+:root[data-theme="dark"] .fantasy-bd-row.is-grand-total .fantasy-bd-total { color: #7ED4B7; }
+:root[data-theme="dark"] .fantasy-podium-col.is-rank-1 .fantasy-podium-step { color: #F7D469; }
+:root[data-theme="dark"] .fantasy-podium-col.is-rank-2 .fantasy-podium-step {
+  background: rgba(148, 163, 184, 0.16);
+  border-color: rgba(148, 163, 184, 0.35);
+  color: #CBD5E1;
+}
+:root[data-theme="dark"] .fantasy-podium-col.is-rank-3 .fantasy-podium-step { color: #F29A7C; }
 :root[data-theme="dark"] .modal-delete-link { color: #FF8F88; }
 :root[data-theme="dark"] .award-option-card.is-selected { border-color: #E07A54; }
 :root[data-theme="dark"] .cal-jump-chip:hover,

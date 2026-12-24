@@ -772,6 +772,27 @@ export function renderFantasyTab(ui) {
   const playerScores = calculateMatchdayPlayerScores(md.id, ui.state.matches, ui.state.awards);
 
   if (activeKey === 'ploegen') {
+    const rankedEntries = dayPicks
+      .map((fp) => ({
+        fp,
+        manager: playersMap.get(fp.managerId),
+        score: calculateManagerMatchdayScore(fp, playerScores, md),
+      }))
+      .sort((a, b) => b.score.total - a.score.total);
+    const podiumSlots =
+      rankedEntries.length === 1
+        ? [{ entry: rankedEntries[0], rank: 1 }]
+        : rankedEntries.length === 2
+          ? [
+              { entry: rankedEntries[1], rank: 2 },
+              { entry: rankedEntries[0], rank: 1 },
+            ]
+          : [
+              { entry: rankedEntries[1], rank: 2 },
+              { entry: rankedEntries[0], rank: 1 },
+              { entry: rankedEntries[2], rank: 3 },
+            ];
+
     return `
       ${renderSubNavPills({
         title: 'Fantasy',
@@ -802,67 +823,83 @@ export function renderFantasyTab(ui) {
               Alle ingediende ploegen worden zichtbaar zodra de uitslagen zijn ingevuld.
             </p>
           ` : `
-            <div class="stack-8">
-              ${dayPicks
-                .map((fp) => ({
-                  fp,
-                  manager: playersMap.get(fp.managerId),
-                  score: calculateManagerMatchdayScore(fp, playerScores, md),
-                }))
-                .sort((a, b) => b.score.total - a.score.total)
-                .map(({ fp, manager, score }, rankIdx) => {
-                  const podiumCls =
-                    rankIdx === 0 ? 'is-rank-1' : rankIdx === 1 ? 'is-rank-2' : rankIdx === 2 ? 'is-rank-3' : '';
-                  const medal = rankIdx === 0 ? '🥇' : rankIdx === 1 ? '🥈' : rankIdx === 2 ? '🥉' : '';
-                  return `
-                  <div class="list-card fantasy-podium-card ${podiumCls}">
-                    <div class="list-card-top">
-                      <div class="fantasy-podium-manager">
-                        ${medal ? `<span class="fantasy-podium-medal" aria-hidden="true">${medal}</span>` : `<span class="fantasy-podium-rank">${rankIdx + 1}</span>`}
-                        <span class="avatar avatar-sm" style="background:${safeHexColor(manager?.avatarColor)}" aria-hidden="true">${initials(manager?.name || fp.managerId)}</span>
-                        <strong>${escapeHtml(manager?.name || fp.managerId)}</strong>
-                      </div>
-                      <span class="tag ${rankIdx === 0 ? 'tag-gold' : 'tag-green'}">${score.total} ptn</span>
+            <div class="fantasy-podium-stage ${rankedEntries.length === 1 ? 'is-single' : rankedEntries.length === 2 ? 'is-duo' : ''}" aria-label="Podium">
+              ${podiumSlots.map(({ entry, rank }) => {
+                const { fp, manager, score } = entry;
+                const medal = rank === 1 ? '🥇' : rank === 2 ? '🥈' : '🥉';
+                return `
+                  <div class="fantasy-podium-col is-rank-${rank}">
+                    <div class="fantasy-podium-top">
+                      <span class="fantasy-podium-medal" aria-hidden="true">${medal}</span>
+                      <span class="avatar ${rank === 1 ? 'fantasy-podium-avatar-1' : 'avatar-sm'}" style="background:${safeHexColor(manager?.avatarColor)}" aria-hidden="true">${initials(manager?.name || fp.managerId)}</span>
+                      <span class="fantasy-podium-name">${escapeHtml(manager?.shortName || manager?.name || fp.managerId)}</span>
+                      <span class="fantasy-podium-pts">${score.total}</span>
                     </div>
-                    <div class="fantasy-podium-squad">
+                    <div class="fantasy-podium-step" aria-hidden="true">${rank}</div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+
+            <div class="fantasy-results-list">
+              ${rankedEntries.map(({ fp, manager, score }, rankIdx) => {
+                const rank = rankIdx + 1;
+                const medal = rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : '';
+                return `
+                  <details class="fantasy-result-row ${rank <= 3 ? `is-top-${rank}` : ''}">
+                    <summary class="fantasy-result-summary">
+                      <span class="fantasy-result-rank" aria-label="Plaats ${rank}">${medal || rank}</span>
+                      <span class="avatar avatar-sm" style="background:${safeHexColor(manager?.avatarColor)}" aria-hidden="true">${initials(manager?.name || fp.managerId)}</span>
+                      <span class="fantasy-result-name">${escapeHtml(manager?.shortName || manager?.name || fp.managerId)}</span>
+                      <span class="fantasy-result-score">${score.total} <span class="fantasy-result-unit">pt</span></span>
+                      <span class="fantasy-result-chevron" aria-hidden="true">${ICONS.chevronDown}</span>
+                    </summary>
+                    <div class="fantasy-bd-list">
                       ${score.playerDetails.map((d) => {
                         const p = playersMap.get(d.playerId);
+                        const itemsList = playerScores.get(d.playerId)?.breakdown || [];
+                        const parts = itemsList
+                          .map((b) => `${b.label} (${b.points >= 0 ? `+${b.points}` : b.points})`)
+                          .join(', ');
+                        const subtotalLabel = d.isCaptain
+                          ? `${d.basePoints} × 2 = ${d.finalPoints}`
+                          : `${d.finalPoints}`;
                         return `
-                          <span class="fantasy-squad-pill ${d.isCaptain ? 'is-captain' : ''}">
-                            <span class="fantasy-squad-dot" style="background:${safeHexColor(p?.avatarColor)}" aria-hidden="true"></span>
-                            <span>${d.isCaptain ? '👑 ' : ''}${escapeHtml(p?.shortName || d.playerId)}</span>
-                            <strong>${d.finalPoints}</strong>
-                          </span>
+                          <div class="fantasy-bd-row">
+                            <div class="fantasy-bd-main">
+                              <strong>${d.isCaptain ? '👑 ' : ''}${escapeHtml(p?.shortName || d.playerId)}</strong>
+                              <span class="fantasy-bd-sub">${escapeHtml(parts || 'Geen punten')}</span>
+                            </div>
+                            <span class="fantasy-bd-total">${escapeHtml(subtotalLabel)} pt</span>
+                          </div>
                         `;
                       }).join('')}
                       ${score.confidenceBoosterPoints > 0 ? `
-                        <span class="tag tag-gold tag-mini">💪 +${score.confidenceBoosterPoints}</span>
+                        <div class="fantasy-bd-row is-bonus">
+                          <div class="fantasy-bd-main">
+                            <strong>💪 Confidence Booster</strong>
+                            <span class="fantasy-bd-sub">${confidenceMultLabel} bij winst als kapitein</span>
+                          </div>
+                          <span class="fantasy-bd-total">+${score.confidenceBoosterPoints} pt</span>
+                        </div>
                       ` : ''}
                       ${score.attendanceBonusPoints > 0 ? `
-                        <span class="tag tag-green tag-mini">📍 Aanwezig +${score.attendanceBonusPoints}</span>
+                        <div class="fantasy-bd-row is-bonus">
+                          <div class="fantasy-bd-main">
+                            <strong>📍 Aanwezigheidsbonus</strong>
+                            <span class="fantasy-bd-sub">Zelf aanwezig op de speeldag</span>
+                          </div>
+                          <span class="fantasy-bd-total">+${score.attendanceBonusPoints} pt</span>
+                        </div>
                       ` : ''}
-                    </div>
-                    <details class="breakdown-details">
-                      <summary>Bekijk puntendetails</summary>
-                      <div class="breakdown-list">
-                        ${score.playerDetails.map((d) => {
-                          const p = playersMap.get(d.playerId);
-                          const parts = (playerScores.get(d.playerId)?.breakdown || [])
-                            .map((b) => `${b.label} (${b.points >= 0 ? `+${b.points}` : b.points})`)
-                            .join(', ');
-                          return `<div><strong>${escapeHtml(p?.shortName || d.playerId)}${d.isCaptain ? ' (2x)' : ''}:</strong> ${escapeHtml(parts || '0 pt')}</div>`;
-                        }).join('')}
-                        ${score.confidenceBoosterPoints > 0 ? `
-                          <div><strong>💪 Confidence Booster:</strong> +${score.confidenceBoosterPoints} pt (${confidenceMultLabel} bij winst als kapitein)</div>
-                        ` : ''}
-                        ${score.attendanceBonusPoints > 0 ? `
-                          <div><strong>📍 Aanwezigheidsbonus:</strong> +${score.attendanceBonusPoints} pt (zelf aanwezig op de speeldag)</div>
-                        ` : ''}
+                      <div class="fantasy-bd-row is-grand-total">
+                        <strong>Totaal</strong>
+                        <span class="fantasy-bd-total">${score.total} pt</span>
                       </div>
-                    </details>
-                  </div>
+                    </div>
+                  </details>
                 `;
-                }).join('')}
+              }).join('')}
             </div>
           `}
         </section>
@@ -878,19 +915,18 @@ export function renderFantasyTab(ui) {
     md.attendingPlayerIds
   );
 
+  const dayDraftPlayerIds = [
+    ...new Set(
+      (ui.state.matches || [])
+        .filter((m) => m.matchdayId === md.id)
+        .flatMap((m) => [...(m.teamAIds || []), ...(m.teamBIds || [])])
+    ),
+  ];
+  const eligibleIds =
+    md.attendingPlayerIds.length > 0 ? md.attendingPlayerIds : dayDraftPlayerIds;
   const attendingPlayersList = ui.state.players
-    .filter((p) => md.attendingPlayerIds.includes(p.id))
+    .filter((p) => (eligibleIds.length > 0 ? eligibleIds.includes(p.id) : true))
     .sort((a, b) => b.points - a.points);
-  const nonAttendingPlayersList = ui.state.players
-    .filter((p) => !md.attendingPlayerIds.includes(p.id))
-    .sort((a, b) => b.points - a.points);
-  const hasDraftedNonAttending = nonAttendingPlayersList.some((p) =>
-    ui.draftPickedIds.includes(p.id)
-  );
-  const showAllPlayers =
-    attendingPlayersList.length === 0 ||
-    hasDraftedNonAttending ||
-    Boolean(ui.showAbsentInFantasy);
 
   const renderFantasyPlayerRow = (p) => {
     const picked = ui.draftPickedIds.includes(p.id);
@@ -1151,32 +1187,12 @@ export function renderFantasyTab(ui) {
         })() : ''}
 
         <div class="fantasy-list-head" aria-hidden="true">
-          <span>${attendingPlayersList.length > 0 ? `Aanwezig (${attendingPlayersList.length})` : 'Spelers'}</span>
+          <span>Aanwezig (${attendingPlayersList.length})</span>
           <span>Punten</span>
         </div>
         <div class="fantasy-list">
-          ${(attendingPlayersList.length > 0 ? attendingPlayersList : nonAttendingPlayersList).map(renderFantasyPlayerRow).join('')}
+          ${attendingPlayersList.map(renderFantasyPlayerRow).join('')}
         </div>
-
-        ${attendingPlayersList.length > 0 && nonAttendingPlayersList.length > 0 ? `
-          <div class="fantasy-absent-section">
-            <button
-              type="button"
-              class="fantasy-absent-toggle"
-              id="btn-toggle-absent-fantasy"
-              aria-expanded="${showAllPlayers}"
-              ${hasDraftedNonAttending ? 'disabled' : ''}
-            >
-              <span>${showAllPlayers ? 'Verberg niet-aanwezigen' : 'Toon niet-aanwezigen'} (${nonAttendingPlayersList.length})</span>
-              <span class="fantasy-absent-chevron" aria-hidden="true">${ICONS.chevronDown}</span>
-            </button>
-            ${showAllPlayers ? `
-              <div class="fantasy-list mt-8">
-                ${nonAttendingPlayersList.map(renderFantasyPlayerRow).join('')}
-              </div>
-            ` : ''}
-          </div>
-        ` : ''}
         `}
       </section>
     </div>

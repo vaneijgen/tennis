@@ -284,7 +284,7 @@ test('Alle views escapen vijandige speler-/datum-/award-invoer (XSS & attribute 
   assert.equal(fantasyOpenHtml.includes('matchday-trigger-meta'), false);
   assert.match(fantasyOpenHtml, /class="fantasy-sticky-bar"/);
   assert.match(fantasyOpenHtml, /id="btn-save-fantasy"/);
-  assert.match(fantasyOpenHtml, /id="btn-toggle-absent-fantasy"/);
+  assert.equal(fantasyOpenHtml.includes('id="btn-toggle-absent-fantasy"'), false);
   assert.equal(fantasyOpenHtml.includes('Afwezige Speler'), false);
 
   const standHtml = renderStandTab(ui);
@@ -863,10 +863,13 @@ test('Fantasy UI toont aanwezigheidsbonus en duidelijke Gouden Tip (zonder jargo
   const absentPloeg = renderFantasyTab(absentUi);
   assert.match(absentPloeg, /📍 Speel mee · \+5 pt/);
 
-  // Punten-tab toont chip + breakdown regel voor aanwezige manager
+  // Punten-tab toont podium + dropdown met subtotalen per speler & aanwezigheidsbonus
   const ploegenHtml = renderFantasyTab({ ...ui, fantasySubTab: 'ploegen' });
-  assert.match(ploegenHtml, /📍 Aanwezig \+5/);
-  assert.match(ploegenHtml, /<strong>📍 Aanwezigheidsbonus:<\/strong> \+5 pt/);
+  assert.match(ploegenHtml, /fantasy-podium-stage/);
+  assert.match(ploegenHtml, /fantasy-results-list/);
+  assert.match(ploegenHtml, /fantasy-bd-total/);
+  assert.match(ploegenHtml, /📍 Aanwezigheidsbonus/);
+  assert.match(ploegenHtml, /\+5 pt/);
 
   // Geen loting blokkeert Fantasy-selectie en toont wachtbox
   const noDraftUi = {
@@ -954,8 +957,9 @@ test('Fantasy UI toont aanwezigheidsbonus en duidelijke Gouden Tip (zonder jargo
   assert.match(lineupHtml, /is-captain/);
   assert.match(lineupHtml, /fantasy-remove-btn/);
   const podiumHtml = renderFantasyTab({ ...ui, fantasySubTab: 'ploegen' });
-  assert.match(podiumHtml, /fantasy-podium-card is-rank-1/);
+  assert.match(podiumHtml, /fantasy-podium-col is-rank-1/);
   assert.match(podiumHtml, /🥇/);
+  assert.match(podiumHtml, /Totaal/);
 
   // Unified notification bell bevat ook open Fantasy, Award & RSVP meldingen
   const unifiedNotifs = renderModal({
