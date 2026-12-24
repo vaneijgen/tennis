@@ -100,6 +100,7 @@ export function bindCasualMatchEvents({
         onConfirm: () =>
           withAction(async () => {
             await store.deleteCasualMatch(ui.state, id);
+            if (ui.modal?.type === 'confirm' || ui.modal?.type === 'casualMatch') ui.modal = null;
             showToast('Losse enkel verwijderd.');
             render();
           }),

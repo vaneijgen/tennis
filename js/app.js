@@ -49,13 +49,13 @@ import { renderModal } from './ui/modals.js';
 import { applyRouteToUi, formatRouteHash, parseRouteHash } from './ui/router.js';
 import { attachModalSwipeClose } from './ui/swipeClose.js';
 import {
-  canUserConfirmCasualMatch,
   cssAttrEscape,
   escapeHtml,
   getCurrentMatchdayId,
   getCurrentUser,
   getPlayersMap,
   getSelectedMatchday,
+  getUserNotifications,
   isAppStandalone,
   isHomeFabVisible,
   toFriendlyError,
@@ -240,7 +240,11 @@ function captureFocusDescriptor() {
     'data-select-award-key',
     'data-select-award-player',
     'data-edit-casual',
-    'data-delete-casual',
+    'data-notif-go-award',
+  'data-notif-go-fantasy',
+  'data-notif-go-rsvp',
+  'data-delete-casual',
+  'data-delete-interclub',
     'data-casual-step-score',
   ];
   for (const attr of attrs) {
@@ -954,9 +958,8 @@ function updateShellChrome(user) {
     syncBtn.classList.toggle('is-syncing', Boolean(ui.syncing));
     syncBtn.disabled = Boolean(ui.syncing);
   }
-  const pendingCount = user
-    ? (ui.state?.casualMatches || []).filter((cm) => canUserConfirmCasualMatch(cm, user.id)).length
-    : 0;
+  const notifs = user ? getUserNotifications(ui.state, user.id) : { total: 0, casual: [] };
+  const pendingCount = notifs.total;
   const badgeEl = document.getElementById('notif-badge');
   if (badgeEl) {
     badgeEl.hidden = pendingCount === 0;
@@ -964,7 +967,7 @@ function updateShellChrome(user) {
   }
   const bellBtn = document.getElementById('btn-open-notifications');
   if (bellBtn) {
-    const label = pendingCount > 0 ? `Meldingen (${pendingCount} te bevestigen)` : 'Meldingen';
+    const label = pendingCount > 0 ? `Meldingen (${pendingCount} openstaand)` : 'Meldingen';
     bellBtn.setAttribute('aria-label', label);
     bellBtn.setAttribute('title', label);
     bellBtn.classList.toggle('has-pending', pendingCount > 0);
@@ -1377,22 +1380,35 @@ function bindAppEvents({ bindMain = true, bindModal = true } = {}) {
     openNewMatchdayModal(candidate);
   });
 
-  // Persoonlijke RSVP
+  // Persoonlijke RSVP (met korte bevestiging als de loting al bestaat en je afzegt)
   document.querySelectorAll('[data-my-rsvp]').forEach((btn) => {
-    bindOnce(btn, 'click', () =>
-      withAction(async () => {
-        const md = getSelectedMatchday(ui);
-        const user = getCurrentUser(ui);
-        const status = btn.dataset.myRsvp;
-        const result = await setPlayerRsvp(md, user.id, status);
-        if (status === 'yes' && !result.autoShuffled && !result.full) {
-          showToast('Je staat op Aanwezig.');
-        } else if (status === 'no') {
-          showToast('Je staat op Afwezig.');
-        }
-        render();
-      })
-    );
+    bindOnce(btn, 'click', () => {
+      const md = getSelectedMatchday(ui);
+      const user = getCurrentUser(ui);
+      const status = btn.dataset.myRsvp;
+      const isCurrentlyYes = Boolean(md?.attendingPlayerIds?.includes(user?.id));
+      const runRsvp = () =>
+        withAction(async () => {
+          const result = await setPlayerRsvp(md, user.id, status);
+          if (status === 'yes' && !result.autoShuffled && !result.full) {
+            showToast('Je staat op Aanwezig.');
+          } else if (status === 'no') {
+            showToast('Je staat op Afwezig.');
+          }
+          render();
+        });
+
+      if (status === 'no' && isCurrentlyYes && hasFantasyDraft(md, ui.state.matches)) {
+        openConfirmModal({
+          title: 'Toch afwezig doorgeven?',
+          message: 'De loting is al gemaakt. Weet je zeker dat je jezelf op afwezig wilt zetten?',
+          confirmLabel: 'Zet afwezig',
+          onConfirm: runRsvp,
+        });
+        return;
+      }
+      runRsvp();
+    });
   });
 
   // Toggle speler in de lijst
@@ -1786,6 +1802,47 @@ function bindAppEvents({ bindMain = true, bindModal = true } = {}) {
     });
   });
 
+  // Notification quick-jump buttons
+  document.querySelectorAll('[data-notif-go-award]').forEach((btn) => {
+    bindOnce(btn, 'click', () => {
+      ui.selectedMatchdayId = btn.dataset.notifGoAward;
+      ui.activeTab = 'woensdag';
+      const md = getSelectedMatchday(ui);
+      const eligiblePlayers = md?.attendingPlayerIds?.length
+        ? ui.state.players.filter((p) => md.attendingPlayerIds.includes(p.id))
+        : ui.state.players;
+      ui.modal = {
+        type: 'award',
+        payload: {
+          awardKey: FUNNY_AWARDS[0]?.key || '',
+          playerId: eligiblePlayers[0]?.id || '',
+          note: '',
+        },
+      };
+      syncRouteHash(false);
+      render();
+    });
+  });
+  document.querySelectorAll('[data-notif-go-fantasy]').forEach((btn) => {
+    bindOnce(btn, 'click', () => {
+      ui.selectedMatchdayId = btn.dataset.notifGoFantasy;
+      ui.activeTab = 'fantasy';
+      ui.fantasySubTab = 'ploeg';
+      ui.modal = null;
+      syncRouteHash(false);
+      render({ scrollTop: true });
+    });
+  });
+  document.querySelectorAll('[data-notif-go-rsvp]').forEach((btn) => {
+    bindOnce(btn, 'click', () => {
+      ui.selectedMatchdayId = btn.dataset.notifGoRsvp;
+      ui.activeTab = 'woensdag';
+      ui.modal = null;
+      syncRouteHash(false);
+      render({ scrollTop: true });
+    });
+  });
+
   // Fantasy Squad Selection
   document.querySelectorAll('[data-toggle-fantasy-player]').forEach((btn) => {
     bindOnce(btn, 'click', () => {
@@ -1796,7 +1853,22 @@ function bindAppEvents({ bindMain = true, bindModal = true } = {}) {
           ui.draftCaptainId = ui.draftPickedIds[0] || null;
         }
       } else {
-        if (ui.draftPickedIds.length >= CONFIG.FANTASY_MAX_SQUAD_SIZE) return;
+        const md = getSelectedMatchday(ui);
+        const playersMap = getPlayersMap(ui.state);
+        const budget = getFantasyBudget(md, playersMap, ui.state.matches);
+        const currentCost = ui.draftPickedIds.reduce(
+          (sum, id) => sum + (playersMap.get(id)?.points || 0),
+          0
+        );
+        const playerCost = playersMap.get(pid)?.points || 0;
+        if (ui.draftPickedIds.length >= CONFIG.FANTASY_MAX_SQUAD_SIZE) {
+          showToast(`Je hebt al ${CONFIG.FANTASY_MAX_SQUAD_SIZE} spelers gekozen.`, true);
+          return;
+        }
+        if (currentCost + playerCost > budget) {
+          showToast(`Niet genoeg budget (${budget - currentCost} ptn over).`, true);
+          return;
+        }
         ui.draftPickedIds = [...ui.draftPickedIds, pid];
         if (!ui.draftCaptainId) ui.draftCaptainId = pid;
       }
@@ -1844,8 +1916,14 @@ function bindAppEvents({ bindMain = true, bindModal = true } = {}) {
         captainId: ui.draftCaptainId,
         totalCost: check.totalCost,
       });
-      showToast('Fantasy ploeg opgeslagen.');
+      showToast('🎉 Fantasy-ploeg opgeslagen!');
       render();
+      const card = document.querySelector('.fantasy-squad-card');
+      if (card) {
+        card.classList.remove('is-saved-pulse');
+        void card.offsetWidth;
+        card.classList.add('is-saved-pulse');
+      }
     })
   );
 

@@ -75,6 +75,7 @@ export function bindInterclubEvents({
         onConfirm: () => {
           ui.interclubMatches = ui.interclubMatches.filter((f) => f.id !== id);
           saveInterclubMatches(ui.interclubMatches);
+          ui.modal = null;
           showToast('Ontmoeting verwijderd.');
           render();
         },

@@ -372,7 +372,8 @@ test('Alle views escapen vijandige speler-/datum-/award-invoer (XSS & attribute 
   assert.match(compEnkelsHtml, />Speeldag</);
   assert.match(compEnkelsHtml, />Los</);
   assert.match(compEnkelsHtml, /data-edit-casual="cm-1"/);
-  assert.match(compEnkelsHtml, /data-delete-casual="cm-1"/);
+  assert.equal(compEnkelsHtml.includes('data-delete-casual="cm-1"'), false);
+  assert.match(compEnkelsHtml, /<th class="text-right">Games<\/th>\s*<th class="text-right">Win%<\/th>/);
 
   const compInterclubHtml = renderCompetitieTab({ ...ui, competitieSubTab: 'interclub', interclubMatches: [] });
   assertNoUnescapedInjection(compInterclubHtml, 'Competitie interclub');
@@ -567,6 +568,7 @@ test('Alle 6 modals renderen schoon en escapen vijandige payloads', () => {
     },
   });
   assert.match(icModalHtml, /id="btn-confirm-interclub"/);
+  assert.match(icModalHtml, /data-delete-interclub="ic-1"/);
   assert.match(icModalHtml, /data-ic-venue="away" aria-pressed="true"/);
   assertNoUnescapedInjection(icModalHtml, 'Interclub modal');
 
@@ -588,6 +590,7 @@ test('Alle 6 modals renderen schoon en escapen vijandige payloads', () => {
   assert.match(casualModalHtml, /class="modal modal-casual"/);
   assert.match(casualModalHtml, /id="casual-date-input" value="2026-12-20"/);
   assert.match(casualModalHtml, /id="btn-confirm-casual-match"/);
+  assert.match(casualModalHtml, /data-delete-casual="cm-edit"/);
   assert.match(casualModalHtml, /Losse enkel · Buiten Fantasy/);
   assert.equal(casualModalHtml.includes('Snelle score'), false);
   assert.equal(casualModalHtml.includes('data-casual-preset-score'), false);
@@ -764,7 +767,7 @@ test('Losse enkel tussen vaste spelers toont bevestigingsverzoek aan tegenstande
       { id: 'reg-2', name: 'Bart Test', shortName: 'Bart', points: 20, isReplacement: false, avatarColor: '#C2542D' },
     ],
     matchdays: [
-      { id: 'md-1', date: '2026-12-23', label: 'Woensdag 23 dec', status: 'open', attendingPlayerIds: [], rsvp: {} },
+      { id: 'md-1', date: '2026-12-23', label: 'Woensdag 23 dec', status: 'open', attendingPlayerIds: [], rsvp: { 'reg-1': 'yes', 'reg-2': 'yes' } },
     ],
     matches: [],
     awards: [],
@@ -943,4 +946,36 @@ test('Fantasy UI toont aanwezigheidsbonus en duidelijke Gouden Tip (zonder jargo
     state: { ...allScoredNotVotedUi.state, awards: ui.state.awards },
   });
   assert.equal(alreadyVotedHtml.includes('award-reminder-banner'), false);
+
+  // Fantasy lineup strip toont 4 slots + captain badge + podium kaarten op Punten
+  const lineupHtml = renderFantasyTab({ ...ui, fantasySubTab: 'ploeg' });
+  assert.match(lineupHtml, /class="fantasy-lineup-strip"/);
+  assert.match(lineupHtml, /class="fantasy-slot is-empty"/);
+  assert.match(lineupHtml, /is-captain/);
+  assert.match(lineupHtml, /fantasy-remove-btn/);
+  const podiumHtml = renderFantasyTab({ ...ui, fantasySubTab: 'ploegen' });
+  assert.match(podiumHtml, /fantasy-podium-card is-rank-1/);
+  assert.match(podiumHtml, /🥇/);
+
+  // Unified notification bell bevat ook open Fantasy, Award & RSVP meldingen
+  const unifiedNotifs = renderModal({
+    ...allScoredNotVotedUi,
+    state: {
+      ...allScoredNotVotedUi.state,
+      fantasyPicks: [],
+      matchdays: [
+        ...allScoredNotVotedUi.state.matchdays,
+        { id: 'md-rsvp-open', date: '2099-12-30', label: 'Woensdag 30 dec', status: 'open', attendingPlayerIds: [], rsvp: {} },
+        { id: 'md-draft-open', date: '2099-12-23', label: 'Woensdag 23 dec', status: 'open', attendingPlayerIds: [ui.currentUserId], rsvp: {} },
+      ],
+      matches: [
+        ...allScoredNotVotedUi.state.matches,
+        { id: 'm-open-1', matchdayId: 'md-draft-open', teamAIds: [ui.currentUserId], teamBIds: ['safe-1'], completed: false },
+      ],
+    },
+    modal: { type: 'notifications', payload: {} },
+  });
+  assert.match(unifiedNotifs, /Award van de avond kiezen/);
+  assert.match(unifiedNotifs, /Fantasy-ploeg invullen/);
+  assert.match(unifiedNotifs, /Speel je mee\?/);
 });

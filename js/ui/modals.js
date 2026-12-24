@@ -20,13 +20,13 @@ import {
 import { computePlayerStats, getHeadToHeadSummary } from '../stats.js';
 import { ICONS } from './icons.js';
 import {
-  canUserConfirmCasualMatch,
   escapeHtml,
   getAllStatsMatches,
   getCurrentUser,
   getMatchdaySummary,
   getPlayersMap,
   getSelectedMatchday,
+  getUserNotifications,
   initials,
   isAppStandalone,
   isIOSDevice,
@@ -978,6 +978,11 @@ export function renderModal(ui) {
             <button type="button" class="btn btn-outline flex-1" id="btn-close-modal-cancel">Annuleer</button>
             <button type="button" class="btn btn-green flex-2" id="btn-confirm-casual-match">${isEdit ? 'Opslaan' : 'Toevoegen'}</button>
           </div>
+          ${isEdit ? `
+            <button type="button" class="btn-ghost modal-delete-link" data-delete-casual="${escapeHtml(payload.id)}">
+              Enkel verwijderen
+            </button>
+          ` : ''}
         </div>
       </div>
     `;
@@ -1041,6 +1046,11 @@ export function renderModal(ui) {
             <button type="button" class="btn btn-outline flex-1" id="btn-close-modal-cancel">Annuleer</button>
             <button type="button" class="btn btn-green flex-2" id="btn-confirm-interclub">${isEdit ? 'Opslaan' : 'Toevoegen'}</button>
           </div>
+          ${isEdit ? `
+            <button type="button" class="btn-ghost modal-delete-link" data-delete-interclub="${escapeHtml(payload.id)}">
+              Ontmoeting verwijderen
+            </button>
+          ` : ''}
         </div>
       </div>
     `;
@@ -1048,22 +1058,26 @@ export function renderModal(ui) {
 
   if (type === 'notifications') {
     const user = getCurrentUser(ui);
-    const playersMap = getPlayersMap(ui.state);
-    const pending = (ui.state.casualMatches || []).filter((cm) =>
-      canUserConfirmCasualMatch(cm, user?.id)
-    );
+    const notifs = getUserNotifications(ui.state, user?.id);
+    const badgeLabel =
+      notifs.total === 0
+        ? ''
+        : notifs.casual.length === notifs.total
+          ? `${notifs.total} te bevestigen`
+          : `${notifs.total} openstaand`;
+
     return `
       <div class="modal-backdrop modal-backdrop--top" id="modal-backdrop">
         <div class="modal modal-notifications" role="dialog" aria-modal="true" aria-labelledby="modal-title-notifications">
           <div class="guest-modal-header">
             <h2 class="card-title" id="modal-title-notifications">Meldingen</h2>
-            ${pending.length > 0 ? `<span class="muted text-xs">${pending.length} te bevestigen</span>` : ''}
+            ${badgeLabel ? `<span class="muted text-xs">${badgeLabel}</span>` : ''}
           </div>
-          ${pending.length === 0 ? `
+          ${notifs.total === 0 ? `
             <p class="muted m-0">Geen openstaande meldingen.</p>
           ` : `
             <div class="notif-list">
-              ${pending.map((cm) => {
+              ${notifs.casual.map((cm) => {
                 const pA = playersMap.get(cm.playerAId);
                 const pB = playersMap.get(cm.playerBId);
                 const scoreText = formatMatchScore(cm, ', ');
@@ -1082,6 +1096,39 @@ export function renderModal(ui) {
                   </div>
                 `;
               }).join('')}
+              ${notifs.awards.map((md) => `
+                <div class="notif-item">
+                  <div class="notif-item-copy">
+                    <strong>Award van de avond kiezen</strong>
+                    <span class="muted text-xs">${escapeHtml(cleanMatchdayLabel(md.label))} · alle uitslagen zijn ingevuld</span>
+                  </div>
+                  <div class="notif-item-actions">
+                    <button type="button" class="btn btn-green btn-sm" data-notif-go-award="${escapeHtml(md.id)}">Kies award</button>
+                  </div>
+                </div>
+              `).join('')}
+              ${notifs.fantasy.map((md) => `
+                <div class="notif-item">
+                  <div class="notif-item-copy">
+                    <strong>Fantasy-ploeg invullen</strong>
+                    <span class="muted text-xs">${escapeHtml(cleanMatchdayLabel(md.label))} · loting staat klaar</span>
+                  </div>
+                  <div class="notif-item-actions">
+                    <button type="button" class="btn btn-gold btn-sm" data-notif-go-fantasy="${escapeHtml(md.id)}">Kies ploeg</button>
+                  </div>
+                </div>
+              `).join('')}
+              ${notifs.rsvp.map((md) => `
+                <div class="notif-item">
+                  <div class="notif-item-copy">
+                    <strong>Speel je mee?</strong>
+                    <span class="muted text-xs">${escapeHtml(cleanMatchdayLabel(md.label))} · geef je aanwezigheid door</span>
+                  </div>
+                  <div class="notif-item-actions">
+                    <button type="button" class="btn btn-outline btn-sm" data-notif-go-rsvp="${escapeHtml(md.id)}">Geef door</button>
+                  </div>
+                </div>
+              `).join('')}
             </div>
           `}
           <div class="modal-actions">

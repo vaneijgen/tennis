@@ -1,5 +1,6 @@
 // Pure UI escaping, formatting & state-lookup helpers
 import { formatLocalISO, formatMatchdayLabel } from '../data/defaultData.js';
+import { hasFantasyDraft, isFantasyClosed } from '../fantasy.js';
 
 export function escapeHtml(str) {
   return String(str ?? '')
@@ -106,6 +107,81 @@ export function canUserConfirmCasualMatch(cm, viewerId) {
   const isParticipant = cm.playerAId === viewerId || cm.playerBId === viewerId;
   if (!isParticipant) return false;
   return cm.createdBy !== viewerId;
+}
+
+/**
+ * Verzamelt alle openstaande meldingen voor de ingelogde gebruiker:
+ * - losse enkels ter bevestiging
+ * - award van de avond kiezen (als alle scores ingevuld zijn & gebruiker aanwezig is)
+ * - Fantasy-ploeg invullen (als loting gemaakt is & deadline nog open)
+ * - RSVP doorgeven (als er nog geen loting is op een open speeldag)
+ */
+export function getUserNotifications(state, userId, now = new Date()) {
+  const casual = (state?.casualMatches || []).filter((cm) =>
+    canUserConfirmCasualMatch(cm, userId)
+  );
+  const awards = [];
+  const fantasy = [];
+  const rsvp = [];
+
+  if (!userId || !state) {
+    return { casual, awards, fantasy, rsvp, total: casual.length };
+  }
+
+  const playersMap = getPlayersMap(state);
+  const user = playersMap.get(userId);
+  const matches = state.matches || [];
+  const allAwards = state.awards || [];
+  const picks = state.fantasyPicks || [];
+  const todayISO = formatLocalISO(now);
+
+  for (const md of state.matchdays || []) {
+    if (!md?.id) continue;
+    const dayMatches = matches.filter((m) => m.matchdayId === md.id);
+    const attending = md.attendingPlayerIds || [];
+    const isPresent = attending.includes(userId);
+    const hasDraft = hasFantasyDraft(md, matches);
+
+    // 1. Award van de avond (alle scores ingevuld, aanwezig, nog niet gestemd)
+    if (
+      dayMatches.length > 0 &&
+      dayMatches.every((m) => m.completed) &&
+      isPresent &&
+      !allAwards.some((a) => a.matchdayId === md.id && a.awardedBy === userId)
+    ) {
+      awards.push(md);
+    }
+
+    // 2. Open Fantasy-ploeg (loting gemaakt, Fantasy nog open, nog geen ploeg opgeslagen)
+    if (
+      hasDraft &&
+      !isFantasyClosed(md, now, matches) &&
+      !picks.some((fp) => fp.matchdayId === md.id && fp.managerId === userId)
+    ) {
+      fantasy.push(md);
+    }
+
+    // 3. Open RSVP (open speeldag zonder loting, vandaag of toekomst, vaste speler, nog geen reactie)
+    if (
+      md.status === 'open' &&
+      !hasDraft &&
+      (!md.date || md.date >= todayISO) &&
+      isRegularPlayer(user) &&
+      !attending.includes(userId) &&
+      md.rsvp?.[userId] !== 'yes' &&
+      md.rsvp?.[userId] !== 'no'
+    ) {
+      rsvp.push(md);
+    }
+  }
+
+  return {
+    casual,
+    awards,
+    fantasy,
+    rsvp,
+    total: casual.length + awards.length + fantasy.length + rsvp.length,
+  };
 }
 
 export function casualToMatchShape(cm, playersMap = null) {

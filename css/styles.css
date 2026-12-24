@@ -2024,6 +2024,16 @@ body.is-login {
   margin-bottom: 10px;
 }
 
+.budget-box.is-fantasy-theme {
+  position: relative;
+  overflow: hidden;
+  background:
+    linear-gradient(125deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0) 42%),
+    linear-gradient(135deg, #0D5641 0%, #0F4C3A 55%, #0A382A 100%);
+  border: 1px solid rgba(246, 207, 101, 0.25);
+  box-shadow: 0 4px 14px rgba(10, 56, 42, 0.14);
+}
+
 .budget-top {
   display: flex;
   justify-content: space-between;
@@ -2054,13 +2064,254 @@ body.is-login {
 
 .budget-bar-fill {
   height: 100%;
-  background: var(--rg-gold);
+  background: linear-gradient(90deg, #5EC4A2 0%, #A7F3D0 100%);
   border-radius: 99px;
-  transition: width 0.2s;
+  transition: width 0.25s ease, background 0.25s ease;
+}
+
+.budget-bar-fill.is-high {
+  background: linear-gradient(90deg, #D99B16 0%, #FDE68A 100%);
 }
 
 .budget-bar-fill.over {
-  background: #FF6B6B;
+  background: linear-gradient(90deg, #D9534F 0%, #FF8A80 100%);
+}
+
+/* Visual 4-slot Lineup Strip */
+.fantasy-lineup-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  padding: 10px 6px;
+  margin-bottom: 10px;
+  border-radius: 10px;
+  background: var(--rg-bg);
+  border: 1px solid var(--rg-line);
+}
+
+.fantasy-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 2px;
+  border-radius: 8px;
+  min-width: 0;
+  transition: transform 0.12s ease;
+}
+
+.fantasy-slot.is-filled:not(:disabled):active {
+  transform: scale(0.95);
+}
+
+.fantasy-slot-circle {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: #fff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
+}
+
+.fantasy-slot.is-empty .fantasy-slot-circle {
+  background: transparent;
+  border: 1.5px dashed var(--rg-line);
+  color: var(--rg-muted);
+  box-shadow: none;
+  font-weight: 600;
+}
+
+.fantasy-slot.is-captain .fantasy-slot-circle {
+  box-shadow: 0 0 0 2.5px var(--rg-gold), 0 3px 10px rgba(217, 155, 22, 0.35);
+}
+
+.fantasy-slot.is-self-captain .fantasy-slot-circle {
+  box-shadow: 0 0 0 2.5px var(--rg-clay), 0 0 0 4.5px rgba(217, 155, 22, 0.38);
+}
+
+.fantasy-slot-badge {
+  position: absolute;
+  bottom: -4px;
+  right: -6px;
+  background: var(--rg-gold);
+  color: var(--rg-green-dark);
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 1;
+  padding: 2px 4px;
+  border-radius: 999px;
+  border: 1.5px solid var(--rg-surface);
+  white-space: nowrap;
+}
+
+.fantasy-slot.is-self-captain .fantasy-slot-badge {
+  background: var(--rg-clay);
+  color: #fff;
+}
+
+.fantasy-slot-name {
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.15;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--rg-ink);
+}
+
+.fantasy-slot.is-empty .fantasy-slot-name {
+  color: var(--rg-muted);
+  font-weight: 500;
+}
+
+.fantasy-row-left.is-static {
+  cursor: default;
+}
+
+.fantasy-picked-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.fantasy-remove-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  color: var(--rg-muted);
+  font-size: 12px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: color 0.12s, background 0.12s;
+}
+
+.fantasy-remove-btn:hover:not(:disabled) {
+  color: var(--rg-danger);
+  background: var(--rg-clay-soft);
+}
+
+.fantasy-tip-dot {
+  color: var(--rg-gold);
+  font-size: 11px;
+  line-height: 1;
+}
+
+/* Celebratory save pulse */
+@keyframes fantasySavePulse {
+  0% { box-shadow: 0 0 0 0 rgba(217, 155, 22, 0.55); border-color: var(--rg-gold); }
+  55% { box-shadow: 0 0 0 8px rgba(217, 155, 22, 0); border-color: var(--rg-gold); }
+  100% { box-shadow: 0 0 0 0 rgba(217, 155, 22, 0); border-color: var(--rg-line); }
+}
+
+.fantasy-squad-card.is-saved-pulse {
+  animation: fantasySavePulse 0.85s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fantasy-squad-card.is-saved-pulse { animation: none; }
+}
+
+/* Gold / Silver / Bronze podium cards on Fantasy -> Punten */
+.fantasy-podium-card.is-rank-1 {
+  border-left: 3.5px solid #D99B16;
+  background: linear-gradient(90deg, rgba(217, 155, 22, 0.1) 0%, transparent 65%);
+}
+
+.fantasy-podium-card.is-rank-2 {
+  border-left: 3.5px solid #94A3B8;
+  background: linear-gradient(90deg, rgba(148, 163, 184, 0.1) 0%, transparent 65%);
+}
+
+.fantasy-podium-card.is-rank-3 {
+  border-left: 3.5px solid #C2542D;
+  background: linear-gradient(90deg, rgba(194, 84, 45, 0.09) 0%, transparent 65%);
+}
+
+.fantasy-podium-manager {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.fantasy-podium-medal {
+  font-size: 16px;
+  line-height: 1;
+  width: 20px;
+  text-align: center;
+}
+
+.fantasy-podium-rank {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--rg-muted);
+  width: 20px;
+  text-align: center;
+}
+
+.fantasy-podium-squad {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: center;
+}
+
+.fantasy-squad-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  background: var(--rg-bg);
+  border: 1px solid var(--rg-line);
+  color: var(--rg-ink);
+}
+
+.fantasy-squad-pill.is-captain {
+  background: var(--rg-gold-soft);
+  border-color: rgba(217, 155, 22, 0.55);
+}
+
+.fantasy-squad-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.btn-gold {
+  background: var(--rg-gold);
+  color: var(--rg-green-dark);
+}
+
+.btn-gold:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.modal-delete-link {
+  display: block;
+  width: 100%;
+  margin-top: 10px;
+  padding: 8px;
+  text-align: center;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--rg-danger);
+  border-radius: 8px;
+}
+
+.modal-delete-link:hover {
+  background: var(--rg-clay-soft);
 }
 
 .budget-footer {
@@ -2910,7 +3161,14 @@ body.is-busy .player-chip {
   :root:not([data-theme="light"]) .pin-dot { border-color: #5EC4A2; }
   :root:not([data-theme="light"]) .pin-error,
   :root:not([data-theme="light"]) .interclub-delete-btn:hover { color: #FF8F88; }
-  :root:not([data-theme="light"]) .scout-tip-box { border-color: rgba(247, 212, 105, 0.38); }
+  :root:not([data-theme="light"]) .scout-tip-box {
+    border-color: rgba(247, 212, 105, 0.38);
+    border-left-color: #F7D469;
+  }
+  :root:not([data-theme="light"]) .fantasy-lineup-strip {
+    background: rgba(255, 255, 255, 0.03);
+  }
+  :root:not([data-theme="light"]) .modal-delete-link { color: #FF8F88; }
   :root:not([data-theme="light"]) .award-option-card.is-selected { border-color: #E07A54; }
   :root:not([data-theme="light"]) .cal-jump-chip:hover,
   :root:not([data-theme="light"]) .cal-md-row.is-active,
@@ -2983,7 +3241,14 @@ body.is-busy .player-chip {
 :root[data-theme="dark"] .pin-dot { border-color: #5EC4A2; }
 :root[data-theme="dark"] .pin-error,
 :root[data-theme="dark"] .interclub-delete-btn:hover { color: #FF8F88; }
-:root[data-theme="dark"] .scout-tip-box { border-color: rgba(247, 212, 105, 0.38); }
+:root[data-theme="dark"] .scout-tip-box {
+  border-color: rgba(247, 212, 105, 0.38);
+  border-left-color: #F7D469;
+}
+:root[data-theme="dark"] .fantasy-lineup-strip {
+  background: rgba(255, 255, 255, 0.03);
+}
+:root[data-theme="dark"] .modal-delete-link { color: #FF8F88; }
 :root[data-theme="dark"] .award-option-card.is-selected { border-color: #E07A54; }
 :root[data-theme="dark"] .cal-jump-chip:hover,
 :root[data-theme="dark"] .cal-md-row.is-active,
@@ -3039,6 +3304,7 @@ body.is-busy .player-chip {
   border-radius: 10px;
   background: var(--rg-gold-soft);
   border: 1px solid #EBD08A;
+  border-left: 3.5px solid var(--rg-gold);
   color: var(--rg-ink);
 }
 
